@@ -13,6 +13,7 @@ import androidx.lifecycle.OnLifecycleEvent;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -34,6 +35,8 @@ public class SwipeActions extends ItemTouchHelper.SimpleCallback implements Life
     public static final String PREF_NAME = "SwipeActionsPrefs";
     public static final String KEY_PREFIX_SWIPEACTIONS = "PrefSwipeActions";
     public static final String KEY_PREFIX_NO_ACTION = "PrefNoSwipeAction";
+
+    private static final SwipeAction FIRST_SWIPE_ACTION = new ShowFirstSwipeDialogAction();
 
     private static final List<SwipeAction> swipeActions = Collections.unmodifiableList(
             Arrays.asList(new AddToQueueSwipeAction(), new RemoveFromInboxSwipeAction(),
@@ -71,6 +74,41 @@ public class SwipeActions extends ItemTouchHelper.SimpleCallback implements Life
             }
         }
         return null;
+    }
+
+    public static List<SwipeAction> getAvailableActions(String tag) {
+        List<SwipeAction> available = new ArrayList<>();
+        if (tag.equals(QueueFragment.TAG)) {
+            available.add(getAction(SwipeAction.MOVE_TO_TOP));
+            available.add(getAction(SwipeAction.MOVE_TO_BOTTOM));
+            available.add(getAction(SwipeAction.REMOVE_FROM_QUEUE));
+        } else {
+            available.add(getAction(SwipeAction.ADD_TO_QUEUE));
+        }
+        if (!tag.equals(CompletedDownloadsFragment.TAG)) {
+            available.add(getAction(SwipeAction.START_DOWNLOAD));
+        }
+        if (!tag.equals(CompletedDownloadsFragment.TAG)
+                && !tag.equals(QueueFragment.TAG)
+                && !tag.equals(PlaybackHistoryFragment.TAG)) {
+            available.add(getAction(SwipeAction.REMOVE_FROM_INBOX));
+        }
+        if (!tag.equals(InboxFragment.TAG)) {
+            available.add(getAction(SwipeAction.DELETE));
+        }
+        if (tag.equals(FavoritesFragment.TAG)) {
+            available.add(getAction(SwipeAction.REMOVE_FROM_FAVORITES));
+        } else {
+            available.add(getAction(SwipeAction.MARK_FAV));
+        }
+        if (tag.equals(PlaybackHistoryFragment.TAG)) {
+            available.add(getAction(SwipeAction.REMOVE_FROM_HISTORY));
+        }
+        if (!tag.equals(InboxFragment.TAG)) {
+            available.add(getAction(SwipeAction.TOGGLE_PLAYED));
+        }
+        available.add(getAction(SwipeAction.SHARE));
+        return available;
     }
 
     @OnLifecycleEvent(Lifecycle.Event.ON_START)
@@ -169,7 +207,7 @@ public class SwipeActions extends ItemTouchHelper.SimpleCallback implements Life
             right = actions.right;
             left = actions.left;
         } else {
-            right = left = new ShowFirstSwipeDialogAction();
+            right = left = FIRST_SWIPE_ACTION;
         }
 
         //check if it will be removed

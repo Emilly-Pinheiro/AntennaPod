@@ -7,7 +7,6 @@ import de.danoeh.antennapod.storage.database.StatisticsItem;
 import de.danoeh.antennapod.ui.statistics.PieChartView;
 import de.danoeh.antennapod.ui.statistics.R;
 import de.danoeh.antennapod.ui.statistics.StatisticsListAdapter;
-import de.danoeh.antennapod.ui.statistics.feed.FeedStatisticsDialogFragment;
 
 import java.util.List;
 
@@ -15,12 +14,10 @@ import java.util.List;
  * Adapter for the download statistics list.
  */
 public class DownloadStatisticsListAdapter extends StatisticsListAdapter {
-    private final Fragment fragment;
     private int cacheEpisodes;
 
     public DownloadStatisticsListAdapter(Context context, Fragment fragment) {
-        super(context);
-        this.fragment = fragment;
+        super(context, fragment);
     }
 
     @Override
@@ -52,10 +49,6 @@ public class DownloadStatisticsListAdapter extends StatisticsListAdapter {
         String text = Formatter.formatShortFileSize(context, item.totalDownloadSize);
         text += " • " + context.getResources().getQuantityString(R.plurals.num_episodes, numEpisodes, numEpisodes);
         holder.value.setText(text);
-
-        holder.itemView.setOnClickListener(v ->
-                FeedStatisticsDialogFragment.newInstance(item.feed.getId(), item.feed.getTitle())
-                        .show(fragment.getChildFragmentManager().beginTransaction(), "FeedStatistics"));
     }
 
 }

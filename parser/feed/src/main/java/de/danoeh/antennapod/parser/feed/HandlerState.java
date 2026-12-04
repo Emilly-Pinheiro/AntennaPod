@@ -8,6 +8,7 @@ import java.util.Stack;
 import de.danoeh.antennapod.model.feed.Feed;
 import de.danoeh.antennapod.model.feed.FeedFunding;
 import de.danoeh.antennapod.model.feed.FeedItem;
+import de.danoeh.antennapod.parser.feed.namespace.Itunes;
 import de.danoeh.antennapod.parser.feed.namespace.Namespace;
 import de.danoeh.antennapod.parser.feed.element.SyndElement;
 
@@ -78,6 +79,25 @@ public class HandlerState {
 
     public void setCurrentItem(FeedItem currentItem) {
         this.currentItem = currentItem;
+    }
+
+    public FeedItem startNewItem() {
+        FeedItem item = new FeedItem();
+        currentItem = item;
+        items.add(item);
+        item.setFeed(feed);
+        return item;
+    }
+
+    public void finishCurrentItem() {
+        if (currentItem != null && tempObjects.containsKey(Itunes.DURATION)) {
+            if (currentItem.hasMedia()) {
+                Integer duration = (Integer) tempObjects.get(Itunes.DURATION);
+                currentItem.getMedia().setDuration(duration);
+            }
+            tempObjects.remove(Itunes.DURATION);
+        }
+        currentItem = null;
     }
 
     public FeedFunding getCurrentFunding() {

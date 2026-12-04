@@ -2,53 +2,24 @@ package de.danoeh.antennapod.ui.discovery;
 
 import android.os.Bundle;
 import android.util.Log;
-import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.AbsListView;
-import android.widget.Button;
-import android.widget.GridView;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.appcompat.widget.SearchView;
-import androidx.fragment.app.Fragment;
 
-import com.google.android.material.appbar.MaterialToolbar;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import de.danoeh.antennapod.net.discovery.PodcastSearchResult;
 import de.danoeh.antennapod.net.discovery.PodcastSearcher;
 import de.danoeh.antennapod.net.discovery.PodcastSearcherRegistry;
-import de.danoeh.antennapod.ui.appstartintent.OnlineFeedviewActivityStarter;
 import de.danoeh.antennapod.ui.common.Keyboard;
-import io.reactivex.rxjava3.disposables.Disposable;
 
-public class OnlineSearchFragment extends Fragment {
+public class OnlineSearchFragment extends BaseOnlineSearchFragment {
 
     private static final String TAG = "FyydSearchFragment";
     private static final String ARG_SEARCHER = "searcher";
     private static final String ARG_QUERY = "query";
 
-    /**
-     * Adapter responsible with the search results
-     */
-    private OnlineSearchAdapter adapter;
     private PodcastSearcher searchProvider;
-    private GridView gridView;
-    private ProgressBar progressBar;
-    private TextView txtvError;
-    private Button butRetry;
-    private TextView txtvEmpty;
-
-    /**
-     * List of podcasts retreived from the search
-     */
-    private List<PodcastSearchResult> searchResults;
-    private Disposable disposable;
 
     public static OnlineSearchFragment newInstance(Class<? extends PodcastSearcher> searchProvider) {
         return newInstance(searchProvider, null);
@@ -86,25 +57,10 @@ public class OnlineSearchFragment extends Fragment {
     }
 
     @Override
-    public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
-        // Inflate the layout for this fragment
-        View root = inflater.inflate(R.layout.fragment_online_search, container, false);
-        gridView = root.findViewById(R.id.gridView);
-        adapter = new OnlineSearchAdapter(getActivity(), new ArrayList<>());
-        gridView.setAdapter(adapter);
-
-        //Show information about the podcast when the list item is clicked
-        gridView.setOnItemClickListener((parent, view1, position, id) -> {
-            PodcastSearchResult podcast = searchResults.get(position);
-            startActivity(new OnlineFeedviewActivityStarter(getContext(), podcast.feedUrl).getIntent());
-        });
-        progressBar = root.findViewById(R.id.progressBar);
-        txtvError = root.findViewById(R.id.txtvError);
-        butRetry = root.findViewById(R.id.butRetry);
-        txtvEmpty = root.findViewById(android.R.id.empty);
+    protected void onSearchViewReady(View root) {
         TextView txtvPoweredBy = root.findViewById(R.id.search_powered_by);
         txtvPoweredBy.setText(getString(R.string.search_powered_by, searchProvider.getName()));
-        setupToolbar(root.findViewById(R.id.toolbar));
+        setupToolbar();
 
         gridView.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override
@@ -118,21 +74,10 @@ public class OnlineSearchFragment extends Fragment {
             public void onScroll(AbsListView view, int firstVisibleItem, int visibleItemCount, int totalItemCount) {
             }
         });
-        return root;
     }
 
-    @Override
-    public void onDestroy() {
-        super.onDestroy();
-        if (disposable != null) {
-            disposable.dispose();
-        }
-        adapter = null;
-    }
-
-    private void setupToolbar(MaterialToolbar toolbar) {
+    private void setupToolbar() {
         toolbar.inflateMenu(R.menu.online_search);
-        toolbar.setNavigationOnClickListener(v -> getParentFragmentManager().popBackStack());
 
         MenuItem searchItem = toolbar.getMenu().findItem(R.id.action_search);
         final SearchView sv = (SearchView) searchItem.getActionView();
@@ -175,34 +120,14 @@ public class OnlineSearchFragment extends Fragment {
     }
 
     private void search(String query) {
-        if (disposable != null) {
-            disposable.dispose();
-        }
+        disposeLoader();
         showOnlyProgressBar();
         disposable = searchProvider.search(query).subscribe(result -> {
-            searchResults = result;
-            progressBar.setVisibility(View.GONE);
-            adapter.clear();
-            adapter.addAll(searchResults);
-            adapter.notifyDataSetInvalidated();
-            gridView.setVisibility(!searchResults.isEmpty() ? View.VISIBLE : View.GONE);
-            txtvEmpty.setVisibility(searchResults.isEmpty() ? View.VISIBLE : View.GONE);
+            showSearchResults(result);
             txtvEmpty.setText(getString(R.string.no_results_for_query, query));
         }, error -> {
                 Log.e(TAG, Log.getStackTraceString(error));
-                progressBar.setVisibility(View.GONE);
-                txtvError.setText(error.toString());
-                txtvError.setVisibility(View.VISIBLE);
-                butRetry.setOnClickListener(v -> search(query));
-                butRetry.setVisibility(View.VISIBLE);
+                showError(error.toString(), v -> search(query));
             });
-    }
-
-    private void showOnlyProgressBar() {
-        gridView.setVisibility(View.GONE);
-        txtvError.setVisibility(View.GONE);
-        butRetry.setVisibility(View.GONE);
-        txtvEmpty.setVisibility(View.GONE);
-        progressBar.setVisibility(View.VISIBLE);
     }
 }

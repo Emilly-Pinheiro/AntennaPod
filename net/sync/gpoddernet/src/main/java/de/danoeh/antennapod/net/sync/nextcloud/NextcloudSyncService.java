@@ -16,6 +16,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import okhttp3.ResponseBody;
 
 import org.apache.commons.lang3.StringUtils;
 import org.json.JSONArray;
@@ -69,9 +70,7 @@ public class NextcloudSyncService implements ISyncService {
             throws NextcloudSynchronizationServiceException {
         try {
             HttpUrl.Builder url = makeUrl("/index.php/apps/gpoddersync/subscription_change/create");
-            final JSONObject requestObject = new JSONObject();
-            requestObject.put("add", new JSONArray(addedFeeds));
-            requestObject.put("remove", new JSONArray(removedFeeds));
+            JSONObject requestObject = ResponseMapper.writeSubscriptionChangesToJsonObject(addedFeeds, removedFeeds);
             RequestBody requestBody = RequestBody.create(
                     requestObject.toString(), MediaType.get("application/json"));
             performRequest(url, "POST", requestBody);
@@ -113,14 +112,7 @@ public class NextcloudSyncService implements ISyncService {
     private void uploadEpisodeActionsPartial(List<EpisodeAction> queuedEpisodeActions, int from, int to)
             throws NextcloudSynchronizationServiceException {
         try {
-            final JSONArray list = new JSONArray();
-            for (int i = from; i < to; i++) {
-                EpisodeAction episodeAction = queuedEpisodeActions.get(i);
-                JSONObject obj = episodeAction.writeToJsonObject();
-                if (obj != null) {
-                    list.put(obj);
-                }
-            }
+            JSONArray list = ResponseMapper.writeEpisodeActionsToJsonArray(queuedEpisodeActions, from, to, null);
             HttpUrl.Builder url = makeUrl("/index.php/apps/gpoddersync/episode_action/create");
             RequestBody requestBody = RequestBody.create(
                     list.toString(), MediaType.get("application/json"));
@@ -138,11 +130,13 @@ public class NextcloudSyncService implements ISyncService {
                 .header("Accept", "application/json")
                 .method(method, body)
                 .build();
-        Response response = httpClient.newCall(request).execute();
-        if (response.code() != 200) {
-            throw new IOException("Response code: " + response.code());
+        try (Response response = httpClient.newCall(request).execute()) {
+            if (response.code() != 200) {
+                throw new IOException("Response code: " + response.code());
+            }
+            ResponseBody responseBody = response.body();
+            return responseBody != null ? responseBody.string() : "";
         }
-        return response.body().string();
     }
 
     private HttpUrl.Builder makeUrl(String path) {

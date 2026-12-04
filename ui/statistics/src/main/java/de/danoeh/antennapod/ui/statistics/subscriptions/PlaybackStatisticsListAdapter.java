@@ -7,7 +7,6 @@ import de.danoeh.antennapod.ui.common.Converter;
 import de.danoeh.antennapod.ui.statistics.PieChartView;
 import de.danoeh.antennapod.ui.statistics.R;
 import de.danoeh.antennapod.ui.statistics.StatisticsListAdapter;
-import de.danoeh.antennapod.ui.statistics.feed.FeedStatisticsDialogFragment;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -19,14 +18,12 @@ import java.util.Locale;
  */
 public class PlaybackStatisticsListAdapter extends StatisticsListAdapter {
 
-    private final Fragment fragment;
     private long timeFilterFrom = 0;
     private long timeFilterTo = Long.MAX_VALUE;
     private boolean includeMarkedAsPlayed = false;
 
     public PlaybackStatisticsListAdapter(Fragment fragment) {
-        super(fragment.getContext());
-        this.fragment = fragment;
+        super(fragment.getContext(), fragment);
     }
 
     public void setTimeFilter(boolean includeMarkedAsPlayed, long timeFilterFrom, long timeFilterTo) {
@@ -67,9 +64,5 @@ public class PlaybackStatisticsListAdapter extends StatisticsListAdapter {
     protected void onBindFeedViewHolder(StatisticsHolder holder, StatisticsItem statsItem) {
         long time = statsItem.timePlayed;
         holder.value.setText(Converter.shortLocalizedDuration(context, time));
-
-        holder.itemView.setOnClickListener(v ->
-                FeedStatisticsDialogFragment.newInstance(statsItem.feed.getId(), statsItem.feed.getTitle())
-                        .show(fragment.getChildFragmentManager().beginTransaction(), "FeedStatistics"));
     }
 }

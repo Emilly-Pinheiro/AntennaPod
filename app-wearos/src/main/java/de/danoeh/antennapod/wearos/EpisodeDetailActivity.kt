@@ -1,5 +1,7 @@
 package de.danoeh.antennapod.wearos
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -41,12 +43,12 @@ import androidx.wear.compose.material3.LinearProgressIndicator
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.dynamicColorScheme
 import de.danoeh.antennapod.model.feed.FeedItem
 import de.danoeh.antennapod.ui.common.Converter
 import de.danoeh.antennapod.ui.common.DateFormatter
 import de.danoeh.antennapod.ui.common.R as CommonR
 import de.danoeh.antennapod.ui.notifications.R as NotificationsR
+import de.danoeh.antennapod.wearos.composable.AntennaPodWearTheme
 import de.danoeh.antennapod.wearos.composable.ListItem
 
 class EpisodeDetailActivity : ComponentActivity() {
@@ -60,7 +62,7 @@ class EpisodeDetailActivity : ComponentActivity() {
             .get(EpisodeDetailViewModel::class.java)
 
         setContent {
-            MaterialTheme(colorScheme = dynamicColorScheme(this) ?: MaterialTheme.colorScheme) {
+            AntennaPodWearTheme {
                 val uiState by viewModel.uiState.collectAsState()
                 EpisodeDetailScreen(
                     uiState = uiState,
@@ -76,6 +78,11 @@ class EpisodeDetailActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_EPISODE = "episode"
+
+        fun createIntent(context: Context, episode: FeedItem): Intent =
+            Intent(context, EpisodeDetailActivity::class.java).apply {
+                putExtra(EXTRA_EPISODE, episode)
+            }
     }
 }
 

@@ -45,12 +45,16 @@ public final class ClipboardUtils {
         copyText(view, context.getString(labelId), context.getString(R.string.copied_to_clipboard), text);
     }
 
-    private static void copyText(View view, String label, String message, String text) {
-        ClipboardManager clipboard = (ClipboardManager) view.getContext()
-                .getSystemService(Context.CLIPBOARD_SERVICE);
-        clipboard.setPrimaryClip(ClipData.newPlainText(label, text));
+    public static boolean copyText(Context context, String label, String text) {
+        ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText(label, text));
+        }
+        return Build.VERSION.SDK_INT <= 32;
+    }
 
-        if (Build.VERSION.SDK_INT < 32) {
+    private static void copyText(View view, String label, String message, String text) {
+        if (copyText(view.getContext(), label, text)) {
             Snackbar.make(view, message, Snackbar.LENGTH_SHORT).show();
         }
     }

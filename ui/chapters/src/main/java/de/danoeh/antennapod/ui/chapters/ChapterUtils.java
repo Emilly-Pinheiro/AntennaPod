@@ -11,28 +11,23 @@ import androidx.annotation.NonNull;
 import de.danoeh.antennapod.model.feed.Chapter;
 import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.net.common.AntennapodHttpClient;
+import de.danoeh.antennapod.net.common.CachedHttpFetcher;
 import de.danoeh.antennapod.parser.media.MediaFormatDetector;
+import de.danoeh.antennapod.parser.media.MediaReaderException;
+import de.danoeh.antennapod.parser.media.MediaReaderFactory;
 import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.parser.feed.PodcastIndexChapterParser;
-import de.danoeh.antennapod.parser.media.id3.ChapterReader;
-import de.danoeh.antennapod.parser.media.id3.ID3ReaderException;
 import de.danoeh.antennapod.model.playback.Playable;
-import de.danoeh.antennapod.parser.media.vorbis.VorbisCommentChapterReader;
-import de.danoeh.antennapod.parser.media.vorbis.VorbisCommentReaderException;
-import de.danoeh.antennapod.parser.media.m4a.M4AChapterReader;
-import okhttp3.CacheControl;
 import okhttp3.Request;
 import okhttp3.Response;
 import org.apache.commons.io.input.CountingInputStream;
 
 import java.io.BufferedInputStream;
-import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
-import java.io.SequenceInputStream;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -103,36 +98,20 @@ public class ChapterUtils {
                 hint = detectHintFromMetadata(
                         ((FeedMedia) playable).getMimeType(), playable.getStreamUrl());
             }
-            InputStream reconstructed = new SequenceInputStream(
-                    new ByteArrayInputStream(detection.bytes), sniffStream);
+            InputStream reconstructed = detection.prependTo(sniffStream);
+            MediaFormatDetector.Format targetFormat = format != MediaFormatDetector.Format.UNKNOWN
+                    ? format
+                    : (hint == MediaFormatDetector.Format.UNKNOWN ? MediaFormatDetector.Format.ID3 : hint);
+            List<Chapter> chapters = readChaptersFromInputStream(reconstructed, targetFormat);
             if (format != MediaFormatDetector.Format.UNKNOWN) {
-                CountingInputStream input = new CountingInputStream(reconstructed);
-                List<Chapter> chapters = readChaptersFromInputStream(input, format);
                 hasLoadedChapters(chapters);
                 return chapters;
-            } else if (hint == MediaFormatDetector.Format.ID3
-                    || hint == MediaFormatDetector.Format.UNKNOWN) {
-                List<Chapter> chapters = readId3ChaptersFrom(new CountingInputStream(reconstructed));
-                if (hasLoadedChapters(chapters)) {
-                    return chapters;
-                }
-            } else if (hint == MediaFormatDetector.Format.OGG
-                    || hint == MediaFormatDetector.Format.FLAC) {
-                List<Chapter> chapters = readOggChaptersFromInputStream(
-                        new CountingInputStream(reconstructed));
-                if (hasLoadedChapters(chapters)) {
-                    return chapters;
-                }
-            } else {
-                List<Chapter> chapters = readM4AChaptersFromInputStream(
-                        new CountingInputStream(reconstructed));
-                if (hasLoadedChapters(chapters)) {
-                    return chapters;
-                }
+            } else if (hasLoadedChapters(chapters)) {
+                return chapters;
             }
         } catch (InterruptedIOException e) {
             throw e;
-        } catch (IOException | ID3ReaderException | VorbisCommentReaderException e) {
+        } catch (IOException | MediaReaderException e) {
             Log.e(TAG, "Unable to load chapters: " + e.getMessage());
         }
 
@@ -193,15 +172,11 @@ public class ChapterUtils {
         };
     }
 
+    @NonNull
     private static List<Chapter> readChaptersFromInputStream(
-            CountingInputStream input, MediaFormatDetector.Format format)
-            throws IOException, ID3ReaderException, VorbisCommentReaderException {
-        return switch (format) {
-            case ID3 -> readId3ChaptersFrom(input);
-            case OGG, FLAC -> readOggChaptersFromInputStream(input);
-            case M4A -> readM4AChaptersFromInputStream(input);
-            default -> Collections.emptyList();
-        };
+            InputStream input, MediaFormatDetector.Format format)
+            throws IOException, MediaReaderException {
+        return processChapters(MediaReaderFactory.createChapterReader(format).readChapters(input));
     }
 
     private static boolean hasLoadedChapters(List<Chapter> chapters) {
@@ -218,7 +193,7 @@ public class ChapterUtils {
             return readChaptersFromInputStream(in, format);
         } catch (InterruptedIOException e) {
             throw e;
-        } catch (IOException | ID3ReaderException | VorbisCommentReaderException e) {
+        } catch (IOException | MediaReaderException e) {
             Log.e(TAG, "Unable to load chapters (" + format + "): " + e.getMessage());
             return null;
         }
@@ -248,60 +223,9 @@ public class ChapterUtils {
     }
 
     public static List<Chapter> loadChaptersFromUrl(String url, boolean forceRefresh) throws InterruptedIOException {
-        if (forceRefresh) {
-            return loadChaptersFromUrl(url, CacheControl.FORCE_NETWORK);
-        }
-        List<Chapter> cachedChapters = loadChaptersFromUrl(url, CacheControl.FORCE_CACHE);
-        if (cachedChapters == null || cachedChapters.size() <= 1) {
-            // Some publishers use one dummy chapter before actual chapters are available
-            return loadChaptersFromUrl(url, CacheControl.FORCE_NETWORK);
-        }
-        return cachedChapters;
-    }
-
-    private static List<Chapter> loadChaptersFromUrl(String url, CacheControl cacheControl)
-            throws InterruptedIOException {
-        Response response = null;
-        try {
-            Request request = new Request.Builder().url(url).cacheControl(cacheControl).build();
-            response = AntennapodHttpClient.getHttpClient().newCall(request).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return PodcastIndexChapterParser.parse(response.body().string());
-            }
-        } catch (InterruptedIOException e) {
-            throw e;
-        } catch (IOException e) {
-            Log.d(TAG, "Failed to load chapters from URL: " + url, e);
-        } finally {
-            if (response != null) {
-                response.close();
-            }
-        }
-        return null;
-    }
-
-    @NonNull
-    private static List<Chapter> readId3ChaptersFrom(CountingInputStream in) throws IOException, ID3ReaderException {
-        ChapterReader reader = new ChapterReader(in);
-        reader.readInputStream();
-        List<Chapter> chapters = reader.getChapters();
-        return processChapters(chapters);
-    }
-
-    @NonNull
-    private static List<Chapter> readOggChaptersFromInputStream(InputStream input) throws VorbisCommentReaderException {
-        VorbisCommentChapterReader reader = new VorbisCommentChapterReader(new BufferedInputStream(input));
-        reader.readInputStream();
-        List<Chapter> chapters = reader.getChapters();
-        return processChapters(chapters);
-    }
-
-    @NonNull
-    private static List<Chapter> readM4AChaptersFromInputStream(InputStream input) {
-        M4AChapterReader reader = new M4AChapterReader(new BufferedInputStream(input));
-        reader.readInputStream();
-        List<Chapter> chapters = reader.getChapters();
-        return processChapters(chapters);
+        // Some publishers use one dummy chapter before actual chapters are available
+        return CachedHttpFetcher.fetchWithCacheFallback(
+                url, forceRefresh, PodcastIndexChapterParser::parse, chapters -> chapters.size() > 1);
     }
 
     private static List<Chapter> processChapters(List<Chapter> chapters) {

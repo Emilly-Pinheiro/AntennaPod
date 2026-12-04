@@ -13,6 +13,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import de.danoeh.antennapod.model.feed.Chapter;
 import de.danoeh.antennapod.model.feed.Feed;
@@ -201,16 +202,7 @@ public final class DBReader {
     @NonNull
     public static synchronized List<FeedItem> getQueue() {
         Log.d(TAG, "getQueue() called");
-
-        PodDBAdapter adapter = PodDBAdapter.getInstance();
-        adapter.open();
-        try (FeedItemCursor cursor = new FeedItemCursor(adapter.getQueueCursor())) {
-            List<FeedItem> items = extractItemlistFromCursor(cursor);
-            loadFeedDataOfFeedItemList(items);
-            return items;
-        } finally {
-            adapter.close();
-        }
+        return queryFeedItemsWithFeedData(PodDBAdapter::getQueueCursor);
     }
 
     /**
@@ -223,15 +215,7 @@ public final class DBReader {
     public static synchronized List<FeedItem> getEpisodes(int offset, int limit,
                                                           FeedItemFilter filter, SortOrder sortOrder) {
         Log.d(TAG, "getRecentlyPublishedEpisodes() called with: offset=" + offset + ", limit=" + limit);
-        PodDBAdapter adapter = PodDBAdapter.getInstance();
-        adapter.open();
-        try (FeedItemCursor cursor = new FeedItemCursor(adapter.getEpisodesCursor(offset, limit, filter, sortOrder))) {
-            List<FeedItem> items = extractItemlistFromCursor(cursor);
-            loadFeedDataOfFeedItemList(items);
-            return items;
-        } finally {
-            adapter.close();
-        }
+        return queryFeedItemsWithFeedData(adapter -> adapter.getEpisodesCursor(offset, limit, filter, sortOrder));
     }
 
     /**
@@ -246,56 +230,20 @@ public final class DBReader {
     @NonNull
     public static synchronized List<FeedItem> getAutoDownloadCandidates(boolean globalAutoDownloadEnabled,
                                                                          boolean includeQueue) {
-        PodDBAdapter adapter = PodDBAdapter.getInstance();
-        adapter.open();
-        try (FeedItemCursor cursor = new FeedItemCursor(
-                adapter.getAutoDownloadCandidatesCursor(globalAutoDownloadEnabled, includeQueue))) {
-            List<FeedItem> items = extractItemlistFromCursor(cursor);
-            if (!items.isEmpty()) {
-                loadFeedDataOfFeedItemList(items);
-            }
-            return items;
-        } finally {
-            adapter.close();
-        }
+        return queryFeedItemsWithFeedData(
+                adapter -> adapter.getAutoDownloadCandidatesCursor(globalAutoDownloadEnabled, includeQueue));
     }
 
     public static synchronized int getTotalEpisodeCount(FeedItemFilter filter) {
-        PodDBAdapter adapter = PodDBAdapter.getInstance();
-        adapter.open();
-        try (Cursor cursor = adapter.getEpisodeCountCursor(filter)) {
-            if (cursor.moveToFirst()) {
-                return cursor.getInt(0);
-            }
-            return -1;
-        } finally {
-            adapter.close();
-        }
+        return querySingleInt(adapter -> adapter.getEpisodeCountCursor(filter));
     }
 
     public static synchronized int getFeedEpisodeCount(long feedId, FeedItemFilter filter) {
-        PodDBAdapter adapter = PodDBAdapter.getInstance();
-        adapter.open();
-        try (Cursor cursor = adapter.getFeedEpisodeCountCursor(feedId, filter)) {
-            if (cursor.moveToFirst()) {
-                return cursor.getInt(0);
-            }
-            return -1;
-        } finally {
-            adapter.close();
-        }
+        return querySingleInt(adapter -> adapter.getFeedEpisodeCountCursor(feedId, filter));
     }
 
     public static synchronized List<FeedItem> getRandomEpisodes(int limit, int seed) {
-        PodDBAdapter adapter = PodDBAdapter.getInstance();
-        adapter.open();
-        try (FeedItemCursor cursor = new FeedItemCursor(adapter.getRandomEpisodesCursor(limit, seed))) {
-            List<FeedItem> items = extractItemlistFromCursor(cursor);
-            loadFeedDataOfFeedItemList(items);
-            return items;
-        } finally {
-            adapter.close();
-        }
+        return queryFeedItemsWithFeedData(adapter -> adapter.getRandomEpisodesCursor(limit, seed));
     }
 
     /**
@@ -306,18 +254,7 @@ public final class DBReader {
      */
     public static synchronized List<DownloadResult> getDownloadLog() {
         Log.d(TAG, "getDownloadLog() called");
-
-        PodDBAdapter adapter = PodDBAdapter.getInstance();
-        adapter.open();
-        try (DownloadResultCursor cursor = new DownloadResultCursor(adapter.getDownloadLogCursor(DOWNLOAD_LOG_SIZE))) {
-            List<DownloadResult> downloadLog = new ArrayList<>(cursor.getCount());
-            while (cursor.moveToNext()) {
-                downloadLog.add(cursor.getDownloadResult());
-            }
-            return downloadLog;
-        } finally {
-            adapter.close();
-        }
+        return queryDownloadLog(adapter -> adapter.getDownloadLogCursor(DOWNLOAD_LOG_SIZE));
     }
 
     /**
@@ -329,19 +266,7 @@ public final class DBReader {
      */
     public static synchronized List<DownloadResult> getFeedDownloadLog(long feedId, long limit) {
         Log.d(TAG, "getFeedDownloadLog() called with: " + "feed = [" + feedId + "]");
-
-        PodDBAdapter adapter = PodDBAdapter.getInstance();
-        adapter.open();
-        try (DownloadResultCursor cursor = new DownloadResultCursor(
-                adapter.getDownloadLog(Feed.FEEDFILETYPE_FEED, feedId, limit))) {
-            List<DownloadResult> downloadLog = new ArrayList<>(cursor.getCount());
-            while (cursor.moveToNext()) {
-                downloadLog.add(cursor.getDownloadResult());
-            }
-            return downloadLog;
-        } finally {
-            adapter.close();
-        }
+        return queryDownloadLog(adapter -> adapter.getDownloadLog(Feed.FEEDFILETYPE_FEED, feedId, limit));
     }
 
     /**
@@ -432,15 +357,7 @@ public final class DBReader {
 
     @NonNull
     public static synchronized List<FeedItem> getPausedQueue(int limit) {
-        PodDBAdapter adapter = PodDBAdapter.getInstance();
-        adapter.open();
-        try (FeedItemCursor cursor = new FeedItemCursor(adapter.getPausedQueueCursor(limit))) {
-            List<FeedItem> items = extractItemlistFromCursor(cursor);
-            loadFeedDataOfFeedItemList(items);
-            return items;
-        } finally {
-            adapter.close();
-        }
+        return queryFeedItemsWithFeedData(adapter -> adapter.getPausedQueueCursor(limit));
     }
 
     /**
@@ -537,15 +454,7 @@ public final class DBReader {
     }
 
     public static synchronized List<FeedItem> getFeedItemsWithUrl(List<String> urls) {
-        PodDBAdapter adapter = PodDBAdapter.getInstance();
-        adapter.open();
-        try (FeedItemCursor itemCursor = new FeedItemCursor(adapter.getFeedItemCursorByUrl(urls))) {
-            List<FeedItem> items = extractItemlistFromCursor(itemCursor);
-            loadFeedDataOfFeedItemList(items);
-            return items;
-        } finally {
-            adapter.close();
-        }
+        return queryFeedItemsWithFeedData(adapter -> adapter.getFeedItemCursorByUrl(urls));
     }
 
     public static class MonthlyStatisticsItem {
@@ -675,13 +584,7 @@ public final class DBReader {
         adapter.open();
 
         final Map<Long, Integer> feedCounters = adapter.getFeedCounters(feedCounter);
-        List<Feed> allFeeds = getFeedList();
-        List<Feed> typeFilteredFeeds = new ArrayList<>();
-        for (Feed feed : allFeeds) {
-            if (feed.getState() == feedState) {
-                typeFilteredFeeds.add(feed);
-            }
-        }
+        List<Feed> typeFilteredFeeds = filterFeedsByState(getFeedList(), feedState);
         if (subscriptionsFilter == null) {
             subscriptionsFilter = new SubscriptionsFilter("");
         }
@@ -690,18 +593,7 @@ public final class DBReader {
         Comparator<Feed> comparator;
         switch (feedOrder) {
             case COUNTER:
-                comparator = (lhs, rhs) -> {
-                    long counterLhs = feedCounters.containsKey(lhs.getId()) ? feedCounters.get(lhs.getId()) : 0;
-                    long counterRhs = feedCounters.containsKey(rhs.getId()) ? feedCounters.get(rhs.getId()) : 0;
-                    if (counterLhs > counterRhs) {
-                        // reverse natural order: podcast with most unplayed episodes first
-                        return -1;
-                    } else if (counterLhs == counterRhs) {
-                        return lhs.getTitle().compareToIgnoreCase(rhs.getTitle());
-                    } else {
-                        return 1;
-                    }
-                };
+                comparator = createCounterComparator(feedCounters);
                 break;
             case ALPHABETICAL:
                 comparator = (lhs, rhs) -> {
@@ -717,19 +609,7 @@ public final class DBReader {
                 };
                 break;
             case MOST_PLAYED:
-                final Map<Long, Integer> playedCounters = adapter.getPlayedEpisodesCounters();
-                comparator = (lhs, rhs) -> {
-                    long counterLhs = playedCounters.containsKey(lhs.getId()) ? playedCounters.get(lhs.getId()) : 0;
-                    long counterRhs = playedCounters.containsKey(rhs.getId()) ? playedCounters.get(rhs.getId()) : 0;
-                    if (counterLhs > counterRhs) {
-                        // podcast with most played episodes first
-                        return -1;
-                    } else if (counterLhs == counterRhs) {
-                        return lhs.getTitle().compareToIgnoreCase(rhs.getTitle());
-                    } else {
-                        return 1;
-                    }
-                };
+                comparator = createCounterComparator(adapter.getPlayedEpisodesCounters());
                 break;
             default:
                 final Map<Long, Long> recentPubDates = adapter.getMostRecentItemDates();
@@ -748,19 +628,7 @@ public final class DBReader {
 
         NavDrawerData.TagItem untaggedTag = new NavDrawerData.TagItem(FeedPreferences.TAG_UNTAGGED);
         Map<String, NavDrawerData.TagItem> tags = new HashMap<>();
-        for (Feed feed : feeds) {
-            if (feed.getPreferences().getTags().isEmpty() || (feed.getPreferences().getTags().size()) == 1
-                    && feed.getPreferences().getTags().contains(FeedPreferences.TAG_ROOT)) {
-                untaggedTag.addFeed(feed, 0);
-            }
-            for (String tag : feed.getPreferences().getTags()) {
-                if (!tags.containsKey(tag)) {
-                    tags.put(tag, new NavDrawerData.TagItem(tag));
-                }
-                int counter = feedCounters.containsKey(feed.getId()) ? feedCounters.get(feed.getId()) : 0;
-                tags.get(tag).addFeed(feed, counter);
-            }
-        }
+        populateTagItems(feeds, feedCounters, false, tags, untaggedTag);
         List<NavDrawerData.TagItem> tagsSorted = new ArrayList<>(tags.values());
         Collections.sort(tagsSorted, (o1, o2) -> o1.getTitle().compareToIgnoreCase(o2.getTitle()));
 
@@ -776,29 +644,9 @@ public final class DBReader {
 
     public static synchronized List<NavDrawerData.TagItem> getAllTags(int feedState) {
         Map<String, NavDrawerData.TagItem> tags = new HashMap<>();
-        List<Feed> allFeeds = getFeedList();
-        List<Feed> feeds = new ArrayList<>();
-        for (Feed feed : allFeeds) {
-            if (feed.getState() == feedState) {
-                feeds.add(feed);
-            }
-        }
+        List<Feed> feeds = filterFeedsByState(getFeedList(), feedState);
         NavDrawerData.TagItem untaggedTag = new NavDrawerData.TagItem(FeedPreferences.TAG_UNTAGGED);
-        for (Feed feed : feeds) {
-            if (feed.getPreferences().getTags().isEmpty() || (feed.getPreferences().getTags().size()) == 1
-                    && feed.getPreferences().getTags().contains(FeedPreferences.TAG_ROOT)) {
-                untaggedTag.addFeed(feed, 0);
-            }
-            for (String tag : feed.getPreferences().getTags()) {
-                if (FeedPreferences.TAG_ROOT.equals(tag)) {
-                    continue;
-                }
-                if (!tags.containsKey(tag)) {
-                    tags.put(tag, new NavDrawerData.TagItem(tag));
-                }
-                tags.get(tag).addFeed(feed, 0);
-            }
-        }
+        populateTagItems(feeds, null, true, tags, untaggedTag);
         List<NavDrawerData.TagItem> tagsSorted = new ArrayList<>(tags.values());
         Collections.sort(tagsSorted, (o1, o2) -> o1.getTitle().compareToIgnoreCase(o2.getTitle()));
         // Root tag here means "all feeds", this is different from the nav drawer.
@@ -815,15 +663,7 @@ public final class DBReader {
 
     public static synchronized List<FeedItem> searchFeedItems(final long feedId, final String query,
                                                   FeedItemFilter filter) {
-        PodDBAdapter adapter = PodDBAdapter.getInstance();
-        adapter.open();
-        try (FeedItemCursor searchResult = new FeedItemCursor(adapter.searchItems(feedId, query, filter))) {
-            List<FeedItem> items = extractItemlistFromCursor(searchResult);
-            loadFeedDataOfFeedItemList(items);
-            return items;
-        } finally {
-            adapter.close();
-        }
+        return queryFeedItemsWithFeedData(adapter -> adapter.searchItems(feedId, query, filter));
     }
 
     public static synchronized List<Feed> searchFeeds(final String query, FeedItemFilter filter) {
@@ -837,6 +677,102 @@ public final class DBReader {
             return items;
         } finally {
             adapter.close();
+        }
+    }
+
+    private interface AdapterQuery<T> {
+        T query(PodDBAdapter adapter);
+    }
+
+    private static <T> T queryWithAdapter(AdapterQuery<T> query) {
+        PodDBAdapter adapter = PodDBAdapter.getInstance();
+        adapter.open();
+        try {
+            return query.query(adapter);
+        } finally {
+            adapter.close();
+        }
+    }
+
+    @NonNull
+    private static List<FeedItem> queryFeedItemsWithFeedData(AdapterQuery<Cursor> cursorQuery) {
+        return queryWithAdapter(adapter -> {
+            try (FeedItemCursor cursor = new FeedItemCursor(cursorQuery.query(adapter))) {
+                List<FeedItem> items = extractItemlistFromCursor(cursor);
+                if (!items.isEmpty()) {
+                    loadFeedDataOfFeedItemList(items);
+                }
+                return items;
+            }
+        });
+    }
+
+    private static int querySingleInt(AdapterQuery<Cursor> cursorQuery) {
+        return queryWithAdapter(adapter -> {
+            try (Cursor cursor = cursorQuery.query(adapter)) {
+                if (cursor.moveToFirst()) {
+                    return cursor.getInt(0);
+                }
+                return -1;
+            }
+        });
+    }
+
+    private static List<DownloadResult> queryDownloadLog(AdapterQuery<Cursor> cursorQuery) {
+        return queryWithAdapter(adapter -> {
+            try (DownloadResultCursor cursor = new DownloadResultCursor(cursorQuery.query(adapter))) {
+                List<DownloadResult> downloadLog = new ArrayList<>(cursor.getCount());
+                while (cursor.moveToNext()) {
+                    downloadLog.add(cursor.getDownloadResult());
+                }
+                return downloadLog;
+            }
+        });
+    }
+
+    private static List<Feed> filterFeedsByState(List<Feed> allFeeds, int feedState) {
+        List<Feed> filtered = new ArrayList<>();
+        for (Feed feed : allFeeds) {
+            if (feed.getState() == feedState) {
+                filtered.add(feed);
+            }
+        }
+        return filtered;
+    }
+
+    private static Comparator<Feed> createCounterComparator(Map<Long, Integer> counters) {
+        return (lhs, rhs) -> {
+            long counterLhs = counters.containsKey(lhs.getId()) ? counters.get(lhs.getId()) : 0;
+            long counterRhs = counters.containsKey(rhs.getId()) ? counters.get(rhs.getId()) : 0;
+            if (counterLhs > counterRhs) {
+                return -1;
+            } else if (counterLhs == counterRhs) {
+                return lhs.getTitle().compareToIgnoreCase(rhs.getTitle());
+            } else {
+                return 1;
+            }
+        };
+    }
+
+    private static void populateTagItems(List<Feed> feeds, @Nullable Map<Long, Integer> feedCounters,
+                                         boolean skipRootTag, Map<String, NavDrawerData.TagItem> tags,
+                                         NavDrawerData.TagItem untaggedTag) {
+        for (Feed feed : feeds) {
+            Set<String> feedTags = feed.getPreferences().getTags();
+            if (feedTags.isEmpty() || (feedTags.size() == 1 && feedTags.contains(FeedPreferences.TAG_ROOT))) {
+                untaggedTag.addFeed(feed, 0);
+            }
+            for (String tag : feedTags) {
+                if (skipRootTag && FeedPreferences.TAG_ROOT.equals(tag)) {
+                    continue;
+                }
+                if (!tags.containsKey(tag)) {
+                    tags.put(tag, new NavDrawerData.TagItem(tag));
+                }
+                int counter = (feedCounters != null && feedCounters.containsKey(feed.getId()))
+                        ? feedCounters.get(feed.getId()) : 0;
+                tags.get(tag).addFeed(feed, counter);
+            }
         }
     }
 }

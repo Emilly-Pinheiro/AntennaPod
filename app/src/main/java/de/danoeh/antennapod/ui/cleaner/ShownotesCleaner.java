@@ -1,7 +1,6 @@
 package de.danoeh.antennapod.ui.cleaner;
 
 import android.content.Context;
-import android.content.res.TypedArray;
 import android.graphics.Color;
 import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
@@ -24,6 +23,7 @@ import java.util.regex.Pattern;
 
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.ui.common.Converter;
+import de.danoeh.antennapod.ui.common.ThemeUtils;
 
 /**
  * Cleans up and prepares shownotes:
@@ -66,12 +66,9 @@ public class ShownotesCleaner {
     }
 
     private String colorToHtml(Context context, int colorAttr) {
-        TypedArray res = context.getTheme().obtainStyledAttributes(new int[]{colorAttr});
-        @ColorInt int col = res.getColor(0, 0);
-        final String color = "rgba(" + Color.red(col) + "," + Color.green(col) + ","
+        @ColorInt int col = ThemeUtils.getColorFromAttr(context, colorAttr);
+        return "rgba(" + Color.red(col) + "," + Color.green(col) + ","
                 + Color.blue(col) + "," + (Color.alpha(col) / 255.0) + ")";
-        res.recycle();
-        return color;
     }
 
     /**

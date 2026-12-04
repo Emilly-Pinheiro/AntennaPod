@@ -3,6 +3,10 @@ package de.danoeh.antennapod.net.sync;
 import org.apache.commons.lang3.StringUtils;
 
 import java.net.IDN;
+import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URL;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -56,5 +60,13 @@ public class HostnameParser {
         } else if (scheme.equals("http") && port == -1) {
             port = 80;
         }
+    }
+
+    public URL buildUrl(String path) throws MalformedURLException, URISyntaxException {
+        return buildUrl(path, null);
+    }
+
+    public URL buildUrl(String path, String query) throws MalformedURLException, URISyntaxException {
+        return new URI(scheme, null, host, port, subfolder + path, query, null).toURL();
     }
 }

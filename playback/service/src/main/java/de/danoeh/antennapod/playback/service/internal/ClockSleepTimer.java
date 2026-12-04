@@ -1,10 +1,6 @@
 package de.danoeh.antennapod.playback.service.internal;
 
 import android.content.Context;
-import android.os.Build;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
-import android.os.VibratorManager;
 import android.util.Log;
 
 import org.greenrobot.eventbus.EventBus;
@@ -55,23 +51,7 @@ public class ClockSleepTimer implements SleepTimer {
     }
 
     protected void vibrate() {
-        final Vibrator vibrator;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            VibratorManager vibratorManager = (VibratorManager)
-                    context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
-            vibrator = vibratorManager.getDefaultVibrator();
-        } else {
-            vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
-        }
-        if (vibrator == null) {
-            return;
-        }
-        final int duration = 500;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE));
-        } else {
-            vibrator.vibrate(duration);
-        }
+        VibrationUtils.vibrate(context, 500);
     }
 
     protected void notifyAboutExpiry() {

@@ -1,7 +1,6 @@
 package de.danoeh.antennapod.ui.screen.feed;
 
 import android.animation.ValueAnimator;
-import android.app.Dialog;
 import android.content.Context;
 import android.os.Bundle;
 import android.util.Log;
@@ -9,17 +8,14 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.OvershootInterpolator;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import com.google.android.material.bottomsheet.BottomSheetBehavior;
-import com.google.android.material.bottomsheet.BottomSheetDialog;
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.databinding.RemoveFeedDialogBinding;
 import de.danoeh.antennapod.model.feed.Feed;
 import de.danoeh.antennapod.storage.database.DBWriter;
+import de.danoeh.antennapod.ui.common.ExpandedBottomSheetDialogFragment;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.disposables.Disposable;
@@ -28,7 +24,7 @@ import io.reactivex.rxjava3.schedulers.Schedulers;
 import java.util.ArrayList;
 import java.util.List;
 
-public class RemoveFeedDialog extends BottomSheetDialogFragment {
+public class RemoveFeedDialog extends ExpandedBottomSheetDialogFragment {
     private static final String TAG = "RemoveFeedDialog";
     private static final String ARGUMENT_FEEDS = "feeds";
 
@@ -93,27 +89,6 @@ public class RemoveFeedDialog extends BottomSheetDialogFragment {
             disposable = null;
         }
         binding = null;
-    }
-
-    @NonNull
-    @Override
-    public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
-        Dialog dialog = super.onCreateDialog(savedInstanceState);
-        dialog.setOnShowListener(dialogInterface -> {
-            BottomSheetDialog bottomSheetDialog = (BottomSheetDialog) dialogInterface;
-            setupFullHeight(bottomSheetDialog);
-        });
-        return dialog;
-    }
-
-    private void setupFullHeight(BottomSheetDialog bottomSheetDialog) {
-        FrameLayout bottomSheet = bottomSheetDialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
-        if (bottomSheet != null) {
-            BottomSheetBehavior<FrameLayout> behavior = BottomSheetBehavior.from(bottomSheet);
-            ViewGroup.LayoutParams layoutParams = bottomSheet.getLayoutParams();
-            bottomSheet.setLayoutParams(layoutParams);
-            behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
-        }
     }
 
     protected void onRemoveButtonPressed() {

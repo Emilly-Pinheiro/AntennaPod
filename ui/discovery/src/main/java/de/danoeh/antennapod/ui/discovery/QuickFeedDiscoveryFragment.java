@@ -1,6 +1,5 @@
 package de.danoeh.antennapod.ui.discovery;
 
-import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
@@ -11,27 +10,18 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import androidx.fragment.app.Fragment;
-import de.danoeh.antennapod.net.discovery.BuildConfig;
-import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.event.DiscoveryDefaultUpdateEvent;
-import de.danoeh.antennapod.net.discovery.ItunesTopListLoader;
 import de.danoeh.antennapod.net.discovery.PodcastSearchResult;
 import de.danoeh.antennapod.ui.appstartintent.MainActivityStarter;
 import de.danoeh.antennapod.ui.appstartintent.OnlineFeedviewActivityStarter;
 import de.danoeh.antennapod.ui.discovery.databinding.QuickFeedDiscoveryBinding;
-import io.reactivex.rxjava3.core.Observable;
-import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.disposables.Disposable;
-import io.reactivex.rxjava3.schedulers.Schedulers;
 import org.greenrobot.eventbus.EventBus;
 import org.greenrobot.eventbus.Subscribe;
 import org.greenrobot.eventbus.ThreadMode;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-
-import static android.content.Context.MODE_PRIVATE;
 
 public class QuickFeedDiscoveryFragment extends Fragment implements AdapterView.OnItemClickListener {
     private static final String TAG = "FeedDiscoveryFragment";
@@ -97,11 +87,9 @@ public class QuickFeedDiscoveryFragment extends Fragment implements AdapterView.
         viewBinding.errorRetryButton.setText(R.string.retry_label);
         viewBinding.poweredByLabel.setVisibility(View.VISIBLE);
 
-        ItunesTopListLoader loader = new ItunesTopListLoader(getContext());
-        SharedPreferences prefs = getActivity().getSharedPreferences(ItunesTopListLoader.PREFS, MODE_PRIVATE);
-        String countryCode = prefs.getString(ItunesTopListLoader.PREF_KEY_COUNTRY_CODE,
-                Locale.getDefault().getCountry());
-        if (prefs.getBoolean(ItunesTopListLoader.PREF_KEY_HIDDEN_DISCOVERY_COUNTRY, false)) {
+        DiscoveryTopListHelper topListHelper = new DiscoveryTopListHelper(requireContext());
+        String countryCode = topListHelper.getCountryCode();
+        if (topListHelper.isHidden()) {
             viewBinding.errorLabel.setText(R.string.discover_is_hidden);
             viewBinding.errorContainer.setVisibility(View.VISIBLE);
             viewBinding.discoverGrid.setVisibility(View.GONE);
@@ -109,8 +97,7 @@ public class QuickFeedDiscoveryFragment extends Fragment implements AdapterView.
             viewBinding.poweredByLabel.setVisibility(View.GONE);
             return;
         }
-        //noinspection ConstantConditions
-        if (BuildConfig.FLAVOR.equals("free") && prefs.getBoolean(ItunesTopListLoader.PREF_KEY_NEEDS_CONFIRM, true)) {
+        if (topListHelper.needsConfirmation()) {
             viewBinding.errorLabel.setText("");
             viewBinding.errorContainer.setVisibility(View.VISIBLE);
             viewBinding.discoverGrid.setVisibility(View.VISIBLE);
@@ -118,16 +105,13 @@ public class QuickFeedDiscoveryFragment extends Fragment implements AdapterView.
             viewBinding.errorRetryButton.setText(R.string.discover_confirm);
             viewBinding.poweredByLabel.setVisibility(View.VISIBLE);
             viewBinding.errorRetryButton.setOnClickListener(v -> {
-                prefs.edit().putBoolean(ItunesTopListLoader.PREF_KEY_NEEDS_CONFIRM, false).apply();
+                topListHelper.confirmDiscovery();
                 loadToplist();
             });
             return;
         }
 
-        disposable = Observable.fromCallable(() ->
-                        loader.loadToplist(countryCode, NUM_SUGGESTIONS, DBReader.getFeedList()))
-                .subscribeOn(Schedulers.io())
-                .observeOn(AndroidSchedulers.mainThread())
+        disposable = topListHelper.loadTopList(getContext(), countryCode, NUM_SUGGESTIONS)
                 .subscribe(
                     podcasts -> {
                         viewBinding.errorContainer.setVisibility(View.GONE);

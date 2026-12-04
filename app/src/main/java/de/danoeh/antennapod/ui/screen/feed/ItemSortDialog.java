@@ -1,23 +1,19 @@
 package de.danoeh.antennapod.ui.screen.feed;
 
-import android.app.Dialog;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import com.google.android.material.bottomsheet.BottomSheetBehavior;
-import com.google.android.material.bottomsheet.BottomSheetDialog;
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.databinding.SortDialogBinding;
 import de.danoeh.antennapod.databinding.SortDialogItemActiveBinding;
 import de.danoeh.antennapod.databinding.SortDialogItemBinding;
 import de.danoeh.antennapod.model.feed.SortOrder;
+import de.danoeh.antennapod.ui.common.ExpandedBottomSheetDialogFragment;
 
-public class ItemSortDialog extends BottomSheetDialogFragment {
+public class ItemSortDialog extends ExpandedBottomSheetDialogFragment {
     protected SortOrder sortOrder;
     protected SortDialogBinding viewBinding;
 
@@ -85,26 +81,5 @@ public class ItemSortDialog extends BottomSheetDialogFragment {
     }
 
     protected void onSelectionChanged() {
-    }
-
-    @NonNull
-    @Override
-    public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
-        Dialog dialog = super.onCreateDialog(savedInstanceState);
-        dialog.setOnShowListener(dialogInterface -> {
-            BottomSheetDialog bottomSheetDialog = (BottomSheetDialog) dialogInterface;
-            setupFullHeight(bottomSheetDialog);
-        });
-        return dialog;
-    }
-
-    private void setupFullHeight(BottomSheetDialog bottomSheetDialog) {
-        FrameLayout bottomSheet = bottomSheetDialog.findViewById(R.id.design_bottom_sheet);
-        if (bottomSheet != null) {
-            BottomSheetBehavior<FrameLayout> behavior = BottomSheetBehavior.from(bottomSheet);
-            ViewGroup.LayoutParams layoutParams = bottomSheet.getLayoutParams();
-            bottomSheet.setLayoutParams(layoutParams);
-            behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
-        }
     }
 }

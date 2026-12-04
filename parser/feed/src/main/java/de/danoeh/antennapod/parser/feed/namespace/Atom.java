@@ -1,7 +1,6 @@
 package de.danoeh.antennapod.parser.feed.namespace;
 
 import android.text.TextUtils;
-import android.util.Log;
 
 import de.danoeh.antennapod.model.feed.FeedFunding;
 import de.danoeh.antennapod.parser.feed.HandlerState;
@@ -10,10 +9,7 @@ import de.danoeh.antennapod.parser.feed.util.DateUtils;
 import de.danoeh.antennapod.parser.feed.util.SyndStringUtils;
 import org.xml.sax.Attributes;
 
-import de.danoeh.antennapod.model.feed.FeedItem;
-import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.parser.feed.element.SyndElement;
-import de.danoeh.antennapod.parser.feed.util.MimeTypeUtils;
 
 public class Atom extends Namespace {
     private static final String TAG = "NSAtom";
@@ -68,9 +64,7 @@ public class Atom extends Namespace {
     public SyndElement handleElementStart(String localName, HandlerState state,
                                           Attributes attributes) {
         if (ENTRY.equals(localName)) {
-            state.setCurrentItem(new FeedItem());
-            state.getItems().add(state.getCurrentItem());
-            state.getCurrentItem().setFeed(state.getFeed());
+            state.startNewItem();
         } else if (localName.matches(isText)) {
             String type = attributes.getValue(TEXT_TYPE);
             return new AtomText(localName, this, type);
@@ -82,26 +76,8 @@ public class Atom extends Namespace {
                 if (rel == null || LINK_REL_ALTERNATE.equals(rel)) {
                     state.getCurrentItem().setLink(href);
                 } else if (LINK_REL_ENCLOSURE.equals(rel)) {
-                    String strSize = attributes.getValue(LINK_LENGTH);
-                    long size = 0;
-                    try {
-                        if (!TextUtils.isEmpty(strSize)) {
-                            size = Long.parseLong(strSize);
-                        }
-                    } catch (NumberFormatException e) {
-                        Log.d(TAG, "Length attribute could not be parsed.");
-                    }
-                    String mimeType = MimeTypeUtils.getMimeType(attributes.getValue(LINK_TYPE), href);
-                    boolean isValidMedia = MimeTypeUtils.isMediaFile(mimeType);
-                    if (!isValidMedia && state.getCurrentItem().getMedia() == null
-                            && !MimeTypeUtils.isImageFile(mimeType)) {
-                        isValidMedia = true;
-                        mimeType = "audio/*";
-                    }
-
-                    if (isValidMedia && !state.getCurrentItem().hasMedia()) {
-                        state.getCurrentItem().setMedia(new FeedMedia(state.getCurrentItem(), href, size, mimeType));
-                    }
+                    attachEnclosureMedia(state.getCurrentItem(), href,
+                            attributes.getValue(LINK_TYPE), attributes.getValue(LINK_LENGTH), 0, TAG);
                 } else if (LINK_REL_PAYMENT.equals(rel)) {
                     state.getCurrentItem().setPaymentLink(href);
                 }
@@ -117,25 +93,13 @@ public class Atom extends Namespace {
                             && ((type == null && state.getFeed().getLink() == null)
                                 || (LINK_TYPE_HTML.equals(type) || LINK_TYPE_XHTML.equals(type)))) {
                         state.getFeed().setLink(href);
-                    } else if (LINK_TYPE_ATOM.equals(type) || LINK_TYPE_RSS.equals(type)) {
+                    } else {
                         // treat as podlove alternate feed
-                        String title = attributes.getValue(LINK_TITLE);
-                        if (TextUtils.isEmpty(title)) {
-                            title = href;
-                        }
-                        state.addAlternateFeedUrl(title, href);
+                        addAlternateFeedIfSyndication(state, attributes, href, type);
                     }
                 } else if (LINK_REL_ARCHIVES.equals(rel) && state.getFeed() != null) {
                     String type = attributes.getValue(LINK_TYPE);
-                    if (LINK_TYPE_ATOM.equals(type) || LINK_TYPE_RSS.equals(type)) {
-                        String title = attributes.getValue(LINK_TITLE);
-                        if (TextUtils.isEmpty(title)) {
-                            title = href;
-                        }
-                        state.addAlternateFeedUrl(title, href);
-                    } else if (LINK_TYPE_HTML.equals(type) || LINK_TYPE_XHTML.equals(type)) {
-                        //A Link such as to a directory such as iTunes
-                    }
+                    addAlternateFeedIfSyndication(state, attributes, href, type);
                 } else if (LINK_REL_PAYMENT.equals(rel) && state.getFeed() != null) {
                     state.getFeed().addPayment(new FeedFunding(href, ""));
                 } else if (LINK_REL_NEXT.equals(rel) && state.getFeed() != null) {
@@ -147,19 +111,21 @@ public class Atom extends Namespace {
         return new SyndElement(localName, this);
     }
 
+    private static void addAlternateFeedIfSyndication(HandlerState state, Attributes attributes,
+                                                      String href, String type) {
+        if (LINK_TYPE_ATOM.equals(type) || LINK_TYPE_RSS.equals(type)) {
+            String title = attributes.getValue(LINK_TITLE);
+            if (TextUtils.isEmpty(title)) {
+                title = href;
+            }
+            state.addAlternateFeedUrl(title, href);
+        }
+    }
+
     @Override
     public void handleElementEnd(String localName, HandlerState state) {
         if (ENTRY.equals(localName)) {
-            if (state.getCurrentItem() != null &&
-                    state.getTempObjects().containsKey(Itunes.DURATION)) {
-                FeedItem currentItem = state.getCurrentItem();
-                if (currentItem.hasMedia()) {
-                    Integer duration = (Integer) state.getTempObjects().get(Itunes.DURATION);
-                    currentItem.getMedia().setDuration(duration);
-                }
-                state.getTempObjects().remove(Itunes.DURATION);
-            }
-            state.setCurrentItem(null);
+            state.finishCurrentItem();
         }
 
         if (state.getTagstack().size() >= 2) {

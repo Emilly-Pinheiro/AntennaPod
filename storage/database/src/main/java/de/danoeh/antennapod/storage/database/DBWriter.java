@@ -9,6 +9,7 @@ import android.util.Log;
 import android.view.KeyEvent;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.util.Consumer;
 import androidx.documentfile.provider.DocumentFile;
 
 import com.google.common.util.concurrent.Futures;
@@ -150,10 +151,7 @@ public class DBWriter {
             adapter.close();
         }
 
-        if (media.getId() == PlaybackPreferences.getCurrentlyPlayingFeedMediaId()) {
-            PlaybackPreferences.writeNoMediaPlaying();
-            context.sendBroadcast(MediaButtonStarter.createIntent(context, KeyEvent.KEYCODE_MEDIA_STOP));
-        }
+        stopPlaybackIfCurrentlyPlaying(context, media);
 
         if (localDelete) {
             // Do full update of this feed to get rid of the item
@@ -218,11 +216,7 @@ public class DBWriter {
                 removedFromQueue.add(item);
             }
             if (item.getMedia() != null) {
-                if (item.getMedia().getId() == PlaybackPreferences.getCurrentlyPlayingFeedMediaId()) {
-                    // Applies to both downloaded and streamed media
-                    PlaybackPreferences.writeNoMediaPlaying();
-                    context.sendBroadcast(MediaButtonStarter.createIntent(context, KeyEvent.KEYCODE_MEDIA_STOP));
-                }
+                stopPlaybackIfCurrentlyPlaying(context, item.getMedia());
                 if (!item.getFeed().isLocalFeed()) {
                     if (DownloadServiceInterface.get().isDownloadingEpisode(item.getMedia().getDownloadUrl())) {
                         DownloadServiceInterface.get().cancel(context, item.getMedia());
@@ -261,26 +255,14 @@ public class DBWriter {
      * Deletes the entire playback history.
      */
     public static Future<?> clearPlaybackHistory() {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.clearPlaybackHistory();
-            adapter.close();
-            EventBus.getDefault().post(PlaybackHistoryEvent.listUpdated());
-        });
+        return runWithAdapterAndEvent(PodDBAdapter::clearPlaybackHistory, PlaybackHistoryEvent.listUpdated());
     }
 
     /**
      * Deletes the entire download log.
      */
     public static Future<?> clearDownloadLog() {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.clearDownloadLog();
-            adapter.close();
-            EventBus.getDefault().post(DownloadLogEvent.listUpdated());
-        });
+        return runWithAdapterAndEvent(PodDBAdapter::clearDownloadLog, DownloadLogEvent.listUpdated());
     }
 
     public static Future<?> deleteFromPlaybackHistory(FeedItem feedItem) {
@@ -308,14 +290,10 @@ public class DBWriter {
      */
     public static Future<?> addItemToPlaybackHistory(final FeedMedia media, Date date) {
         media.setLastPlayedTimeHistory(date);
-        return runOnDbThread(() -> {
-            Log.d(TAG, "Adding item to playback history");
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setFeedMediaLastPlayedTimeHistory(media);
-            adapter.close();
-            EventBus.getDefault().post(PlaybackHistoryEvent.listUpdated());
-        });
+        Log.d(TAG, "Adding item to playback history");
+        return runWithAdapterAndEvent(
+                adapter -> adapter.setFeedMediaLastPlayedTimeHistory(media),
+                PlaybackHistoryEvent.listUpdated());
     }
 
     /**
@@ -324,14 +302,9 @@ public class DBWriter {
      * @param status The DownloadStatus object.
      */
     public static Future<?> addDownloadStatus(final DownloadResult status) {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setDownloadStatus(status);
-            adapter.close();
-            EventBus.getDefault().post(DownloadLogEvent.listUpdated());
-        });
-
+        return runWithAdapterAndEvent(
+                adapter -> adapter.setDownloadStatus(status),
+                DownloadLogEvent.listUpdated());
     }
 
     /**
@@ -453,13 +426,7 @@ public class DBWriter {
      * Removes all FeedItem objects from the queue.
      */
     public static Future<?> clearQueue() {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.clearQueue();
-            adapter.close();
-            EventBus.getDefault().post(QueueEvent.cleared());
-        });
+        return runWithAdapterAndEvent(PodDBAdapter::clearQueue, QueueEvent.cleared());
     }
 
     /**
@@ -537,24 +504,18 @@ public class DBWriter {
         for (FeedItem item : items) {
             item.addTag(FeedItem.TAG_FAVORITE);
         }
-        return runOnDbThread(() -> {
-            final PodDBAdapter adapter = PodDBAdapter.getInstance().open();
-            adapter.addFavoriteItems(items);
-            adapter.close();
-            EventBus.getDefault().post(new FeedItemEvent(items, false));
-        });
+        return runWithAdapterAndEvent(
+                adapter -> adapter.addFavoriteItems(items),
+                new FeedItemEvent(items, false));
     }
 
     public static Future<?> removeFavoriteItems(final List<FeedItem> items) {
         for (FeedItem item : items) {
             item.removeTag(FeedItem.TAG_FAVORITE);
         }
-        return runOnDbThread(() -> {
-            final PodDBAdapter adapter = PodDBAdapter.getInstance().open();
-            adapter.removeFavoriteItems(items);
-            adapter.close();
-            EventBus.getDefault().post(new FeedItemEvent(items, false));
-        });
+        return runWithAdapterAndEvent(
+                adapter -> adapter.removeFavoriteItems(items),
+                new FeedItemEvent(items, false));
     }
 
     /**
@@ -567,9 +528,7 @@ public class DBWriter {
      * @throws IndexOutOfBoundsException if (to < 0 || to >= queue.size()) || (from < 0 || from >= queue.size())
      */
     public static Future<?> moveQueueItem(final int from, final int to, final boolean broadcastUpdate) {
-        return runOnDbThread(() -> {
-            final PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
+        return runWithAdapter(adapter -> {
             final List<FeedItem> queue = DBReader.getQueue();
 
             if (from >= 0 && from < queue.size() && to >= 0 && to < queue.size()) {
@@ -581,7 +540,6 @@ public class DBWriter {
                     EventBus.getDefault().post(QueueEvent.moved(item, to));
                 }
             }
-            adapter.close();
         });
     }
 
@@ -632,12 +590,7 @@ public class DBWriter {
     }
 
     public static Future<?> resetPagedFeedPage(Feed feed) {
-        return runOnDbThread(() -> {
-            final PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.resetPagedFeedPage(feed);
-            adapter.close();
-        });
+        return runWithAdapter(adapter -> adapter.resetPagedFeedPage(feed));
     }
 
     /**
@@ -656,13 +609,9 @@ public class DBWriter {
             }
             item.setPlayState(played);
         }
-        return runOnDbThread(() -> {
-            final PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setFeedItemsRead(played, resetMediaPosition, items);
-            adapter.close();
-            EventBus.getDefault().post(new FeedItemEvent(items, true));
-        });
+        return runWithAdapterAndEvent(
+                adapter -> adapter.setFeedItemsRead(played, resetMediaPosition, items),
+                new FeedItemEvent(items, true));
     }
 
     /**
@@ -671,26 +620,18 @@ public class DBWriter {
      * @param feedId ID of the Feed.
      */
     public static Future<?> removeFeedNewFlag(final long feedId) {
-        return runOnDbThread(() -> {
-            final PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setFeedItems(FeedItem.NEW, FeedItem.UNPLAYED, feedId);
-            adapter.close();
-            EventBus.getDefault().post(new FeedItemEvent(Collections.emptyList(), true));
-        });
+        return runWithAdapterAndEvent(
+                adapter -> adapter.setFeedItems(FeedItem.NEW, FeedItem.UNPLAYED, feedId),
+                new FeedItemEvent(Collections.emptyList(), true));
     }
 
     /**
      * Sets the 'read'-attribute of all NEW FeedItems to UNPLAYED.
      */
     public static Future<?> removeAllNewFlags() {
-        return runOnDbThread(() -> {
-            final PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setFeedItems(FeedItem.NEW, FeedItem.UNPLAYED);
-            adapter.close();
-            EventBus.getDefault().post(new FeedItemEvent(Collections.emptyList(), true));
-        });
+        return runWithAdapterAndEvent(
+                adapter -> adapter.setFeedItems(FeedItem.NEW, FeedItem.UNPLAYED),
+                new FeedItemEvent(Collections.emptyList(), true));
     }
 
     static Future<?> addNewFeed(final Context context, final Feed... feeds) {
@@ -712,22 +653,13 @@ public class DBWriter {
     }
 
     static Future<?> setCompleteFeed(final Feed... feeds) {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setCompleteFeed(feeds);
-            adapter.close();
-        });
+        return runWithAdapter(adapter -> adapter.setCompleteFeed(feeds));
     }
 
     public static Future<?> setItemList(final List<FeedItem> items) {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.storeFeedItemlist(items);
-            adapter.close();
-            EventBus.getDefault().post(new FeedItemEvent(items, false));
-        });
+        return runWithAdapterAndEvent(
+                adapter -> adapter.storeFeedItemlist(items),
+                new FeedItemEvent(items, false));
     }
 
     /**
@@ -738,12 +670,7 @@ public class DBWriter {
      * @param media The FeedMedia object.
      */
     public static Future<?> setFeedMedia(final FeedMedia media) {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setMedia(media);
-            adapter.close();
-        });
+        return runWithAdapter(adapter -> adapter.setMedia(media));
     }
 
     /**
@@ -752,12 +679,7 @@ public class DBWriter {
      * @param media The FeedMedia object.
      */
     public static Future<?> setMediaDownloadInformation(final FeedMedia media) {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setMediaDownloadInformation(media);
-            adapter.close();
-        });
+        return runWithAdapter(adapter -> adapter.setMediaDownloadInformation(media));
     }
 
     /**
@@ -766,12 +688,7 @@ public class DBWriter {
      * @param media The FeedMedia object.
      */
     public static Future<?> setFeedMediaPlaybackInformation(final FeedMedia media) {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setFeedMediaPlaybackInformation(media);
-            adapter.close();
-        });
+        return runWithAdapter(adapter -> adapter.setFeedMediaPlaybackInformation(media));
     }
 
     /**
@@ -782,13 +699,9 @@ public class DBWriter {
      * @param unreadStatusChanged Whether the unread status of this item or related items has changed.
      */
     public static Future<?> setFeedItem(final FeedItem item, final boolean unreadStatusChanged) {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setSingleFeedItem(item);
-            adapter.close();
-            EventBus.getDefault().post(new FeedItemEvent(Collections.singletonList(item), unreadStatusChanged));
-        });
+        return runWithAdapterAndEvent(
+                adapter -> adapter.setSingleFeedItem(item),
+                new FeedItemEvent(Collections.singletonList(item), unreadStatusChanged));
     }
 
     /**
@@ -796,12 +709,7 @@ public class DBWriter {
      */
     public static Future<?> updateFeedDownloadURL(final String original, final String updated) {
         Log.d(TAG, "updateFeedDownloadURL(original: " + original + ", updated: " + updated + ")");
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setFeedDownloadUrl(original, updated);
-            adapter.close();
-        });
+        return runWithAdapter(adapter -> adapter.setFeedDownloadUrl(original, updated));
     }
 
     /**
@@ -810,13 +718,9 @@ public class DBWriter {
      * @param preferences The FeedPreferences object.
      */
     public static Future<?> setFeedPreferences(final FeedPreferences preferences) {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setFeedPreferences(preferences);
-            adapter.close();
-            EventBus.getDefault().post(new FeedListUpdateEvent(preferences.getFeedID()));
-        });
+        return runWithAdapterAndEvent(
+                adapter -> adapter.setFeedPreferences(preferences),
+                new FeedListUpdateEvent(preferences.getFeedID()));
     }
 
     private static boolean itemListContains(List<FeedItem> items, long itemId) {
@@ -840,23 +744,15 @@ public class DBWriter {
      */
     public static Future<?> setFeedLastUpdateFailed(final long feedId,
                                                     final boolean lastUpdateFailed) {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setFeedLastUpdateFailed(feedId, lastUpdateFailed);
-            adapter.close();
-            EventBus.getDefault().post(new FeedListUpdateEvent(feedId));
-        });
+        return runWithAdapterAndEvent(
+                adapter -> adapter.setFeedLastUpdateFailed(feedId, lastUpdateFailed),
+                new FeedListUpdateEvent(feedId));
     }
 
     public static Future<?> setFeedCustomTitle(Feed feed) {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setFeedCustomTitle(feed.getId(), feed.getCustomTitle());
-            adapter.close();
-            EventBus.getDefault().post(new FeedListUpdateEvent(feed));
-        });
+        return runWithAdapterAndEvent(
+                adapter -> adapter.setFeedCustomTitle(feed.getId(), feed.getCustomTitle()),
+                new FeedListUpdateEvent(feed));
     }
 
     public static Future<?> setFeedState(Context context, Feed feed, int newState) {
@@ -897,9 +793,7 @@ public class DBWriter {
             return runOnDbThread(() -> { });
         }
         final Permutor<FeedItem> permutor = FeedItemPermutors.getPermutor(sortOrder);
-        return runOnDbThread(() -> {
-            final PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
+        return runWithAdapter(adapter -> {
             final List<FeedItem> queue = DBReader.getQueue();
 
             permutor.reorder(queue);
@@ -907,7 +801,6 @@ public class DBWriter {
             if (broadcastUpdate) {
                 EventBus.getDefault().post(QueueEvent.sorted(queue));
             }
-            adapter.close();
         });
     }
 
@@ -920,13 +813,9 @@ public class DBWriter {
     public static Future<?> setFeedItemsFilter(final long feedId,
                                                final Set<String> filterValues) {
         Log.d(TAG, "setFeedItemsFilter() called with: " + "feedId = [" + feedId + "], filterValues = [" + filterValues + "]");
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setFeedItemFilter(feedId, filterValues);
-            adapter.close();
-            EventBus.getDefault().post(new FeedEvent(FeedEvent.Action.FILTER_CHANGED, feedId));
-        });
+        return runWithAdapterAndEvent(
+                adapter -> adapter.setFeedItemFilter(feedId, filterValues),
+                new FeedEvent(FeedEvent.Action.FILTER_CHANGED, feedId));
     }
 
     /**
@@ -934,13 +823,9 @@ public class DBWriter {
      *
      */
     public static Future<?> setFeedItemSortOrder(long feedId, @Nullable SortOrder sortOrder) {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.setFeedItemSortOrder(feedId, sortOrder);
-            adapter.close();
-            EventBus.getDefault().post(new FeedEvent(FeedEvent.Action.SORT_ORDER_CHANGED, feedId));
-        });
+        return runWithAdapterAndEvent(
+                adapter -> adapter.setFeedItemSortOrder(feedId, sortOrder),
+                new FeedEvent(FeedEvent.Action.SORT_ORDER_CHANGED, feedId));
     }
 
     /**
@@ -948,12 +833,7 @@ public class DBWriter {
      */
     @NonNull
     public static Future<?> resetStatistics() {
-        return runOnDbThread(() -> {
-            PodDBAdapter adapter = PodDBAdapter.getInstance();
-            adapter.open();
-            adapter.resetAllMediaPlayedDuration();
-            adapter.close();
-        });
+        return runWithAdapter(PodDBAdapter::resetAllMediaPlayedDuration);
     }
 
     /**
@@ -986,6 +866,38 @@ public class DBWriter {
         } else {
             Log.w(TAG, "removeFeedWithDownloadUrl: Could not find feed with url: " + downloadUrl);
         }
+    }
+
+    private static void stopPlaybackIfCurrentlyPlaying(@NonNull Context context, @NonNull FeedMedia media) {
+        if (media.getId() == PlaybackPreferences.getCurrentlyPlayingFeedMediaId()) {
+            PlaybackPreferences.writeNoMediaPlaying();
+            context.sendBroadcast(MediaButtonStarter.createIntent(context, KeyEvent.KEYCODE_MEDIA_STOP));
+        }
+    }
+
+    private static Future<?> runWithAdapter(Consumer<PodDBAdapter> action) {
+        return runOnDbThread(() -> {
+            PodDBAdapter adapter = PodDBAdapter.getInstance();
+            adapter.open();
+            try {
+                action.accept(adapter);
+            } finally {
+                adapter.close();
+            }
+        });
+    }
+
+    private static Future<?> runWithAdapterAndEvent(Consumer<PodDBAdapter> action, Object event) {
+        return runOnDbThread(() -> {
+            PodDBAdapter adapter = PodDBAdapter.getInstance();
+            adapter.open();
+            try {
+                action.accept(adapter);
+            } finally {
+                adapter.close();
+            }
+            EventBus.getDefault().post(event);
+        });
     }
 
     /**

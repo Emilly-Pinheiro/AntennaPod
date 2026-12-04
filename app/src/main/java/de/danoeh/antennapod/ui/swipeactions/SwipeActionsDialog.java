@@ -13,7 +13,6 @@ import androidx.appcompat.content.res.AppCompatResources;
 import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.gridlayout.widget.GridLayout;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import de.danoeh.antennapod.R;
@@ -22,13 +21,8 @@ import de.danoeh.antennapod.databinding.SwipeactionsDialogBinding;
 import de.danoeh.antennapod.databinding.SwipeactionsPickerBinding;
 import de.danoeh.antennapod.databinding.SwipeactionsPickerItemBinding;
 import de.danoeh.antennapod.databinding.SwipeactionsRowBinding;
-import de.danoeh.antennapod.ui.screen.AllEpisodesFragment;
-import de.danoeh.antennapod.ui.screen.download.CompletedDownloadsFragment;
-import de.danoeh.antennapod.ui.screen.FavoritesFragment;
+import de.danoeh.antennapod.ui.screen.drawer.NavigationNames;
 import de.danoeh.antennapod.ui.screen.feed.FeedItemlistFragment;
-import de.danoeh.antennapod.ui.screen.InboxFragment;
-import de.danoeh.antennapod.ui.screen.PlaybackHistoryFragment;
-import de.danoeh.antennapod.ui.screen.queue.QueueFragment;
 import de.danoeh.antennapod.ui.common.ThemeUtils;
 
 public class SwipeActionsDialog {
@@ -54,63 +48,11 @@ public class SwipeActionsDialog {
 
         final MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(context);
 
-        keys = new ArrayList<>();
-        if (tag.equals(QueueFragment.TAG)) {
-            keys.add(new MoveToTopSwipeAction());
-            keys.add(new MoveToBottomSwipeAction());
-            keys.add(new RemoveFromQueueSwipeAction());
-        } else {
-            keys.add(new AddToQueueSwipeAction());
-        }
-        if (!tag.equals(CompletedDownloadsFragment.TAG)) {
-            keys.add(new StartDownloadSwipeAction());
-        }
-        if (!tag.equals(CompletedDownloadsFragment.TAG)
-                && ! tag.equals(QueueFragment.TAG)
-                && !tag.equals(PlaybackHistoryFragment.TAG)) {
-            keys.add(new RemoveFromInboxSwipeAction());
-        }
-        if (!tag.equals(InboxFragment.TAG)) {
-            keys.add(new DeleteSwipeAction());
-        }
-        if (tag.equals(FavoritesFragment.TAG)) {
-            keys.add(new RemoveFromFavoritesSwipeAction());
-        } else {
-            keys.add(new MarkFavoriteSwipeAction());
-        }
-        if (tag.equals(PlaybackHistoryFragment.TAG)) {
-            keys.add(new RemoveFromHistorySwipeAction());
-        }
-        if (!tag.equals(InboxFragment.TAG)) {
-            keys.add(new TogglePlaybackStateSwipeAction());
-        }
-        keys.add(new ShareSwipeAction());
+        keys = SwipeActions.getAvailableActions(tag);
 
-        String forFragment = "";
-        switch (tag) {
-            case InboxFragment.TAG:
-                forFragment = context.getString(R.string.inbox_label);
-                break;
-            case AllEpisodesFragment.TAG:
-                forFragment = context.getString(R.string.episodes_label);
-                break;
-            case CompletedDownloadsFragment.TAG:
-                forFragment = context.getString(R.string.downloads_label);
-                break;
-            case FeedItemlistFragment.TAG:
-                forFragment = context.getString(R.string.individual_subscription);
-                break;
-            case QueueFragment.TAG:
-                forFragment = context.getString(R.string.queue_label);
-                break;
-            case PlaybackHistoryFragment.TAG:
-                forFragment = context.getString(R.string.playback_history_label);
-                break;
-            case FavoritesFragment.TAG:
-                forFragment = context.getString(R.string.favorite_episodes_label);
-                break;
-            default: break;
-        }
+        int labelRes = FeedItemlistFragment.TAG.equals(tag)
+                ? R.string.individual_subscription : NavigationNames.getLabel(tag);
+        String forFragment = labelRes != 0 ? context.getString(labelRes) : "";
 
         builder.setTitle(context.getString(R.string.swipeactions_label) + " - " + forFragment);
         SwipeactionsDialogBinding viewBinding = SwipeactionsDialogBinding.inflate(LayoutInflater.from(context));

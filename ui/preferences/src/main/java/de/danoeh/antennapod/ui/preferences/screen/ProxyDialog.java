@@ -2,7 +2,6 @@ package de.danoeh.antennapod.ui.preferences.screen;
 
 import android.app.Dialog;
 import android.content.Context;
-import android.content.res.TypedArray;
 import android.os.Build;
 import androidx.appcompat.app.AlertDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -237,9 +236,7 @@ public class ProxyDialog {
             setTestRequired(true);
             return;
         }
-        TypedArray res = context.getTheme().obtainStyledAttributes(new int[] { android.R.attr.textColorPrimary });
-        int textColorPrimary = res.getColor(0, 0);
-        res.recycle();
+        int textColorPrimary = ThemeUtils.getColorFromAttr(context, android.R.attr.textColorPrimary);
         viewBinding.infoLabel.setTextColor(textColorPrimary);
         viewBinding.infoLabel.setText(R.string.proxy_checking);
         viewBinding.infoLabel.setVisibility(View.VISIBLE);

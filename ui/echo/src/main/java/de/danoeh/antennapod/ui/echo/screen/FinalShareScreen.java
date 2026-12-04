@@ -20,11 +20,6 @@ import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import de.danoeh.antennapod.ui.echo.EchoConfig;
 import de.danoeh.antennapod.ui.echo.R;
 import de.danoeh.antennapod.ui.echo.background.FinalShareBackground;
-import de.danoeh.antennapod.ui.echo.databinding.SimpleEchoScreenBinding;
-import io.reactivex.rxjava3.core.Observable;
-import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
-import io.reactivex.rxjava3.disposables.Disposable;
-import io.reactivex.rxjava3.schedulers.Schedulers;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -34,15 +29,12 @@ import java.util.concurrent.TimeUnit;
 public class FinalShareScreen extends EchoScreen {
     private static final int SHARE_SIZE = 1000;
     private static final String TAG = "FinalShareScreen";
-    private final SimpleEchoScreenBinding viewBinding;
     private final ArrayList<String> favoritePodNames = new ArrayList<>();
     private final ArrayList<Drawable> favoritePodImages = new ArrayList<>();
     private final FinalShareBackground background;
-    private Disposable disposable;
 
     public FinalShareScreen(Context context, LayoutInflater layoutInflater) {
-        super(context);
-        viewBinding = SimpleEchoScreenBinding.inflate(layoutInflater);
+        super(context, layoutInflater);
         viewBinding.actionButton.setOnClickListener(v -> share());
         viewBinding.actionButton.setCompoundDrawablesWithIntrinsicBounds(ResourcesCompat.getDrawable(
                 context.getResources(), R.drawable.ic_share, context.getTheme()), null, null, null);
@@ -50,16 +42,6 @@ public class FinalShareScreen extends EchoScreen {
         viewBinding.actionButton.setText(R.string.share_label);
         background = new FinalShareBackground(context, favoritePodNames, favoritePodImages);
         viewBinding.backgroundImage.setImageDrawable(background);
-    }
-
-    @Override
-    public View getView() {
-        return viewBinding.getRoot();
-    }
-
-    @Override
-    public void postInvalidate() {
-        viewBinding.backgroundImage.postInvalidate();
     }
 
     private void share() {
@@ -93,35 +75,27 @@ public class FinalShareScreen extends EchoScreen {
         for (int i = 0; i < 5 && i < statisticsData.feedTime.size(); i++) {
             favoritePodNames.add(statisticsData.feedTime.get(i).feed.getTitle());
         }
-        if (disposable != null) {
-            disposable.dispose();
-        }
-        disposable = Observable.fromCallable(
-                () -> {
-                    favoritePodImages.clear();
-                    for (int i = 0; i < 5 && i < statisticsData.feedTime.size(); i++) {
-                        BitmapDrawable cover = new BitmapDrawable(context.getResources(), (Bitmap) null);
-                        try {
-                            final int size = SHARE_SIZE / 3;
-                            final int radius = (i == 0) ? (size / 16) : (size / 8);
-                            cover = new BitmapDrawable(context.getResources(), Glide.with(context)
-                                    .asBitmap()
-                                    .load(statisticsData.feedTime.get(i).feed.getImageUrl())
-                                    .apply(new RequestOptions()
-                                            .fitCenter()
-                                            .transform(new RoundedCorners(radius)))
-                                    .submit(size, size)
-                                    .get(5, TimeUnit.SECONDS));
-                        } catch (Exception e) {
-                            Log.d(TAG, "Loading cover: " + e.getMessage());
-                        }
-                        favoritePodImages.add(cover);
-                    }
-                    return statisticsData;
-                })
-        .subscribeOn(Schedulers.computation())
-        .observeOn(AndroidSchedulers.mainThread())
-        .subscribe(result -> { },
-                error -> Log.e(TAG, Log.getStackTraceString(error)));
+        loadAsync(TAG, () -> {
+            favoritePodImages.clear();
+            for (int i = 0; i < 5 && i < statisticsData.feedTime.size(); i++) {
+                BitmapDrawable cover = new BitmapDrawable(context.getResources(), (Bitmap) null);
+                try {
+                    final int size = SHARE_SIZE / 3;
+                    final int radius = (i == 0) ? (size / 16) : (size / 8);
+                    cover = new BitmapDrawable(context.getResources(), Glide.with(context)
+                            .asBitmap()
+                            .load(statisticsData.feedTime.get(i).feed.getImageUrl())
+                            .apply(new RequestOptions()
+                                    .fitCenter()
+                                    .transform(new RoundedCorners(radius)))
+                            .submit(size, size)
+                            .get(5, TimeUnit.SECONDS));
+                } catch (Exception e) {
+                    Log.d(TAG, "Loading cover: " + e.getMessage());
+                }
+                favoritePodImages.add(cover);
+            }
+            return statisticsData;
+        }, result -> { });
     }
 }

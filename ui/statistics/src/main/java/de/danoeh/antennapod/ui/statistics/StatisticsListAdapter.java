@@ -2,6 +2,7 @@ package de.danoeh.antennapod.ui.statistics;
 
 import android.content.Context;
 import androidx.annotation.NonNull;
+import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.RecyclerView;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -13,6 +14,7 @@ import com.bumptech.glide.Glide;
 import com.bumptech.glide.request.RequestOptions;
 
 import de.danoeh.antennapod.storage.database.StatisticsItem;
+import de.danoeh.antennapod.ui.statistics.feed.FeedStatisticsDialogFragment;
 import java.util.List;
 
 /**
@@ -22,11 +24,13 @@ public abstract class StatisticsListAdapter extends RecyclerView.Adapter<Recycle
     private static final int TYPE_HEADER = 0;
     private static final int TYPE_FEED = 1;
     protected final Context context;
+    private final Fragment fragment;
     private List<StatisticsItem> statisticsData;
     protected PieChartView.PieChartData pieChartData;
 
-    protected StatisticsListAdapter(Context context) {
+    protected StatisticsListAdapter(Context context, Fragment fragment) {
         this.context = context;
+        this.fragment = fragment;
     }
 
     @Override
@@ -70,6 +74,9 @@ public abstract class StatisticsListAdapter extends RecyclerView.Adapter<Recycle
 
             holder.title.setText(statsItem.feed.getTitle());
             holder.chip.setTextColor(pieChartData.getColorOfItem(position - 1));
+            holder.itemView.setOnClickListener(v ->
+                    FeedStatisticsDialogFragment.newInstance(statsItem.feed.getId(), statsItem.feed.getTitle())
+                            .show(fragment.getChildFragmentManager().beginTransaction(), "FeedStatistics"));
             onBindFeedViewHolder(holder, statsItem);
         }
     }

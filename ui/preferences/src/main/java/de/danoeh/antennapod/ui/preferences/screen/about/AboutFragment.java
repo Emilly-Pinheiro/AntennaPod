@@ -1,14 +1,10 @@
 package de.danoeh.antennapod.ui.preferences.screen.about;
 
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
-import android.os.Build;
 import android.os.Bundle;
 import androidx.appcompat.app.AppCompatActivity;
-import com.google.android.material.snackbar.Snackbar;
+import de.danoeh.antennapod.system.utils.PackageUtils;
+import de.danoeh.antennapod.ui.common.ClipboardUtils;
 import de.danoeh.antennapod.ui.common.IntentUtils;
 import de.danoeh.antennapod.ui.preferences.BuildConfig;
 import de.danoeh.antennapod.ui.preferences.R;
@@ -20,13 +16,8 @@ public class AboutFragment extends AnimatedPreferenceFragment {
     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
         addPreferencesFromResource(R.xml.preferences_about);
 
-        String versionName = "?";
-        try {
-            PackageInfo packageInfo = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
-            versionName = packageInfo.versionName;
-        } catch (PackageManager.NameNotFoundException e) {
-            e.printStackTrace();
-        }
+        PackageInfo packageInfo = PackageUtils.getPackageInfo(requireContext());
+        String versionName = packageInfo != null ? packageInfo.versionName : "?";
         //noinspection ConstantValue
         if ("free".equals(BuildConfig.FLAVOR)) {
             versionName += "f";
@@ -35,13 +26,8 @@ public class AboutFragment extends AnimatedPreferenceFragment {
         findPreference("about_version").setSummary(String.format(
                 "%s (%s)", versionName, BuildConfig.COMMIT_HASH));
         findPreference("about_version").setOnPreferenceClickListener((preference) -> {
-            ClipboardManager clipboard = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
-            ClipData clip = ClipData.newPlainText(getString(R.string.about_pref),
-                    findPreference("about_version").getSummary());
-            clipboard.setPrimaryClip(clip);
-            if (Build.VERSION.SDK_INT <= 32) {
-                Snackbar.make(getView(), R.string.copied_to_clipboard, Snackbar.LENGTH_SHORT).show();
-            }
+            ClipboardUtils.copyText(getView(), R.string.about_pref,
+                    String.valueOf(findPreference("about_version").getSummary()));
             return true;
         });
         findPreference("about_contributors").setOnPreferenceClickListener((preference) -> {

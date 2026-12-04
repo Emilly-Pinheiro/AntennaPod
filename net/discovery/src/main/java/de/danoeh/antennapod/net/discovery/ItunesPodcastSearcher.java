@@ -2,25 +2,17 @@ package de.danoeh.antennapod.net.discovery;
 
 import de.danoeh.antennapod.net.common.AntennapodHttpClient;
 import io.reactivex.rxjava3.core.Single;
-import io.reactivex.rxjava3.core.SingleOnSubscribe;
-import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
-import io.reactivex.rxjava3.schedulers.Schedulers;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
-import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class ItunesPodcastSearcher implements PodcastSearcher {
+public class ItunesPodcastSearcher extends HttpPodcastSearcher {
     private static final String ITUNES_API_URL = "https://itunes.apple.com/search?media=podcast&term=%s";
     private static final String PATTERN_BY_ID = ".*/podcasts\\.apple\\.com/.*/podcast/.*/id(\\d+).*";
 
@@ -28,51 +20,25 @@ public class ItunesPodcastSearcher implements PodcastSearcher {
     }
 
     @Override
-    public Single<List<PodcastSearchResult>> search(String query) {
-        return Single.create((SingleOnSubscribe<List<PodcastSearchResult>>) subscriber -> {
-            String encodedQuery;
-            try {
-                encodedQuery = URLEncoder.encode(query, "UTF-8");
-            } catch (UnsupportedEncodingException e) {
-                // this won't ever be thrown
-                encodedQuery = query;
-            }
+    protected String getApiUrl() {
+        return ITUNES_API_URL;
+    }
 
-            String formattedUrl = String.format(ITUNES_API_URL, encodedQuery);
+    @Override
+    protected String getResultsArrayKey() {
+        return "results";
+    }
 
-            OkHttpClient client = AntennapodHttpClient.getHttpClient();
-            Request.Builder httpReq = new Request.Builder()
-                    .url(formattedUrl);
-            List<PodcastSearchResult> podcasts = new ArrayList<>();
-            try {
-                Response response = client.newCall(httpReq.build()).execute();
-
-                if (response.isSuccessful()) {
-                    String resultString = response.body().string();
-                    JSONObject result = new JSONObject(resultString);
-                    JSONArray j = result.getJSONArray("results");
-
-                    for (int i = 0; i < j.length(); i++) {
-                        JSONObject podcastJson = j.getJSONObject(i);
-                        if (!podcastJson.has("feedUrl")) {
-                            continue;
-                        }
-                        String title = podcastJson.optString("collectionName", "Unknown");
-                        String imageUrl = podcastJson.optString("artworkUrl100", "");
-                        String feedUrl = podcastJson.optString("feedUrl", "");
-                        String author = podcastJson.optString("artistName", "Unknown");
-                        podcasts.add(new PodcastSearchResult(title, imageUrl, feedUrl, author));
-                    }
-                } else {
-                    subscriber.onError(new IOException(response.toString()));
-                }
-            } catch (IOException | JSONException e) {
-                subscriber.onError(e);
-            }
-            subscriber.onSuccess(podcasts);
-        })
-                .subscribeOn(Schedulers.io())
-                .observeOn(AndroidSchedulers.mainThread());
+    @Override
+    protected PodcastSearchResult parsePodcast(JSONObject podcastJson) {
+        if (!podcastJson.has("feedUrl")) {
+            return null;
+        }
+        String title = podcastJson.optString("collectionName", "Unknown");
+        String imageUrl = podcastJson.optString("artworkUrl100", "");
+        String feedUrl = podcastJson.optString("feedUrl", "");
+        String author = podcastJson.optString("artistName", "Unknown");
+        return new PodcastSearchResult(title, imageUrl, feedUrl, author);
     }
 
     @Override
@@ -83,9 +49,8 @@ public class ItunesPodcastSearcher implements PodcastSearcher {
         return Single.create(emitter -> {
             OkHttpClient client = AntennapodHttpClient.getHttpClient();
             Request.Builder httpReq = new Request.Builder().url(lookupUrl);
-            try {
-                Response response = client.newCall(httpReq.build()).execute();
-                if (response.isSuccessful()) {
+            try (Response response = client.newCall(httpReq.build()).execute()) {
+                if (response.isSuccessful() && response.body() != null) {
                     String resultString = response.body().string();
                     JSONObject result = new JSONObject(resultString);
                     JSONObject results = result.getJSONArray("results").getJSONObject(0);

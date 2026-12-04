@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.text.TextUtils;
 import de.danoeh.antennapod.net.common.HttpCredentialEncoder;
 import android.util.Log;
+import androidx.annotation.AnyRes;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.Nullable;
 import androidx.annotation.RawRes;
@@ -69,11 +70,9 @@ public class MediaItemAdapter {
             int iconSize = (int) (128 * context.getResources().getDisplayMetrics().density);
             Bitmap bitmap = loadArtworkBitmap(context, playable, iconSize);
             if (bitmap != null) {
-                ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 80, bos);
                 // media3 prefers artworkData over artworkUri for local playback.
                 // Chromecast ignores artworkData and needs artworkUri.
-                metadataBuilder.setArtworkData(bos.toByteArray(), MediaMetadata.PICTURE_TYPE_FRONT_COVER);
+                metadataBuilder.setArtworkData(bitmapToJpegBytes(bitmap, 80), MediaMetadata.PICTURE_TYPE_FRONT_COVER);
             }
         }
         if (playable.getImageLocation() != null && playable.getImageLocation().startsWith("http")) {
@@ -113,12 +112,8 @@ public class MediaItemAdapter {
     private static Bitmap loadArtworkBitmap(Context context, Playable playable, int iconSize) {
         try {
             String imageLocation = playable.getImageLocation();
-            return Glide.with(context)
-                    .asBitmap()
-                    .onlyRetrieveFromCache(imageLocation != null && imageLocation.startsWith("http"))
-                    .load(imageLocation)
-                    .submit(iconSize, iconSize)
-                    .get(500, TimeUnit.MILLISECONDS);
+            return loadBitmapFromGlide(context, imageLocation, iconSize,
+                    imageLocation != null && imageLocation.startsWith("http"));
         } catch (Exception tr1) {
             // fall through to try feed image
         }
@@ -134,12 +129,7 @@ public class MediaItemAdapter {
             return null;
         }
         try {
-            return Glide.with(context)
-                    .asBitmap()
-                    .onlyRetrieveFromCache(fallback.startsWith("http"))
-                    .load(fallback)
-                    .submit(iconSize, iconSize)
-                    .get(500, TimeUnit.MILLISECONDS);
+            return loadBitmapFromGlide(context, fallback, iconSize, fallback.startsWith("http"));
         } catch (Exception tr2) {
             Log.e(TAG, "Skipping to load artwork bitmap: " + tr2.getMessage());
         }
@@ -153,19 +143,12 @@ public class MediaItemAdapter {
         Bitmap bitmap = null;
         try {
             int iconSize = (int) (128 * context.getResources().getDisplayMetrics().density);
-            bitmap = Glide.with(context)
-                    .asBitmap()
-                    .onlyRetrieveFromCache(true)
-                    .load(feed.getImageUrl())
-                    .submit(iconSize, iconSize)
-                    .get(500, TimeUnit.MILLISECONDS);
+            bitmap = loadBitmapFromGlide(context, feed.getImageUrl(), iconSize, true);
         } catch (Exception exception) {
             Log.e(TAG, "Skipping to load artwork bitmap:" + exception.getMessage());
         }
         if (bitmap != null) {
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, bos);
-            metadataBuilder.setArtworkData(bos.toByteArray(), MediaMetadata.PICTURE_TYPE_FRONT_COVER);
+            metadataBuilder.setArtworkData(bitmapToJpegBytes(bitmap, 90), MediaMetadata.PICTURE_TYPE_FRONT_COVER);
         } else if (feed.getImageUrl() != null && feed.getImageUrl().startsWith("http")) {
             metadataBuilder.setArtworkUri(Uri.parse(feed.getImageUrl()));
         }
@@ -180,12 +163,7 @@ public class MediaItemAdapter {
 
     public static MediaItem from(Context context, String id, String title,
                                       @DrawableRes int iconResId, @Nullable String subtitle) {
-        Uri iconUri = new Uri.Builder()
-                .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
-                .authority(context.getResources().getResourcePackageName(iconResId))
-                .appendPath(context.getResources().getResourceTypeName(iconResId))
-                .appendPath(context.getResources().getResourceEntryName(iconResId))
-                .build();
+        Uri iconUri = resourceUri(context, iconResId);
 
         MediaMetadata.Builder metadataBuilder = new MediaMetadata.Builder();
         metadataBuilder.setTitle(title);
@@ -204,12 +182,7 @@ public class MediaItemAdapter {
     public static MediaItem buildStreamingConfirmationItem(Context context,
                                                               @RawRes int audioResId,
                                                               String title, String description) {
-        Uri uri = new Uri.Builder()
-                .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
-                .authority(context.getResources().getResourcePackageName(audioResId))
-                .appendPath(context.getResources().getResourceTypeName(audioResId))
-                .appendPath(context.getResources().getResourceEntryName(audioResId))
-                .build();
+        Uri uri = resourceUri(context, audioResId);
         MediaMetadata metadata = new MediaMetadata.Builder()
                 .setTitle(title)
                 .setDescription(description)
@@ -220,6 +193,31 @@ public class MediaItemAdapter {
                 .setMediaId(MEDIA_ID_CONFIRM_STREAMING)
                 .setUri(uri)
                 .setMediaMetadata(metadata)
+                .build();
+    }
+
+    private static Bitmap loadBitmapFromGlide(Context context, String url, int iconSize, boolean onlyFromCache)
+            throws Exception {
+        return Glide.with(context)
+                .asBitmap()
+                .onlyRetrieveFromCache(onlyFromCache)
+                .load(url)
+                .submit(iconSize, iconSize)
+                .get(500, TimeUnit.MILLISECONDS);
+    }
+
+    private static byte[] bitmapToJpegBytes(Bitmap bitmap, int quality) {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, bos);
+        return bos.toByteArray();
+    }
+
+    private static Uri resourceUri(Context context, @AnyRes int resId) {
+        return new Uri.Builder()
+                .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
+                .authority(context.getResources().getResourcePackageName(resId))
+                .appendPath(context.getResources().getResourceTypeName(resId))
+                .appendPath(context.getResources().getResourceEntryName(resId))
                 .build();
     }
 

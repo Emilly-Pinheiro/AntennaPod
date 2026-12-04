@@ -6,7 +6,7 @@ import android.util.Log;
 import de.danoeh.antennapod.model.feed.Chapter;
 import de.danoeh.antennapod.parser.feed.HandlerState;
 import de.danoeh.antennapod.parser.feed.element.SyndElement;
-import de.danoeh.antennapod.parser.feed.util.DateUtils;
+import de.danoeh.antennapod.parser.feed.util.DurationParser;
 import org.xml.sax.Attributes;
 
 import java.util.ArrayList;
@@ -35,7 +35,7 @@ public class SimpleChapters extends Namespace {
             } else if (localName.equals(CHAPTER) && !TextUtils.isEmpty(attributes.getValue(START))) {
                 // if the chapter's START is empty, we don't need to do anything
                 try {
-                    long start = DateUtils.parseTimeString(attributes.getValue(START));
+                    long start = DurationParser.inMillis(attributes.getValue(START));
                     String title = attributes.getValue(TITLE);
                     String link = attributes.getValue(HREF);
                     String imageUrl = attributes.getValue(IMAGE);
