@@ -41,34 +41,25 @@ public class SynchronizationQueueStorage {
     }
 
     public ArrayList<String> getQueuedRemovedFeeds() {
-        ArrayList<String> removedFeedUrls = new ArrayList<>();
-        try {
-            String json = getSharedPreferences()
-                    .getString(QUEUED_FEEDS_REMOVED, "[]");
-            JSONArray queue = new JSONArray(json);
-            for (int i = 0; i < queue.length(); i++) {
-                removedFeedUrls.add(queue.getString(i));
-            }
-        } catch (JSONException e) {
-            e.printStackTrace();
-        }
-        return removedFeedUrls;
-
+        return getQueuedFeeds(QUEUED_FEEDS_REMOVED);
     }
 
     public ArrayList<String> getQueuedAddedFeeds() {
-        ArrayList<String> addedFeedUrls = new ArrayList<>();
+        return getQueuedFeeds(QUEUED_FEEDS_ADDED);
+    }
+
+    private ArrayList<String> getQueuedFeeds(String key) {
+        ArrayList<String> feedUrls = new ArrayList<>();
         try {
-            String json = getSharedPreferences()
-                    .getString(QUEUED_FEEDS_ADDED, "[]");
+            String json = getSharedPreferences().getString(key, "[]");
             JSONArray queue = new JSONArray(json);
             for (int i = 0; i < queue.length(); i++) {
-                addedFeedUrls.add(queue.getString(i));
+                feedUrls.add(queue.getString(i));
             }
         } catch (JSONException e) {
             e.printStackTrace();
         }
-        return addedFeedUrls;
+        return feedUrls;
     }
 
     public void clearEpisodeActionQueue() {
@@ -95,20 +86,7 @@ public class SynchronizationQueueStorage {
     }
 
     protected void enqueueFeedAdded(String downloadUrl) {
-        SharedPreferences sharedPreferences = getSharedPreferences();
-        try {
-            JSONArray addedQueue = new JSONArray(sharedPreferences.getString(QUEUED_FEEDS_ADDED, "[]"));
-            addedQueue.put(downloadUrl);
-            JSONArray removedQueue = new JSONArray(sharedPreferences.getString(QUEUED_FEEDS_REMOVED, "[]"));
-            removedQueue.remove(indexOf(downloadUrl, removedQueue));
-            sharedPreferences.edit()
-                    .putString(QUEUED_FEEDS_ADDED, addedQueue.toString())
-                    .putString(QUEUED_FEEDS_REMOVED, removedQueue.toString())
-                    .apply();
-
-        } catch (JSONException jsonException) {
-            jsonException.printStackTrace();
-        }
+        enqueueFeedChange(downloadUrl, QUEUED_FEEDS_ADDED, QUEUED_FEEDS_REMOVED);
     }
 
     /** Remove feed entries that conflict with the given list of current local subscriptions.
@@ -128,15 +106,19 @@ public class SynchronizationQueueStorage {
     }
 
     protected void enqueueFeedRemoved(String downloadUrl) {
+        enqueueFeedChange(downloadUrl, QUEUED_FEEDS_REMOVED, QUEUED_FEEDS_ADDED);
+    }
+
+    private void enqueueFeedChange(String downloadUrl, String targetKey, String conflictingKey) {
         SharedPreferences sharedPreferences = getSharedPreferences();
         try {
-            JSONArray removedQueue = new JSONArray(sharedPreferences.getString(QUEUED_FEEDS_REMOVED, "[]"));
-            removedQueue.put(downloadUrl);
-            JSONArray addedQueue = new JSONArray(sharedPreferences.getString(QUEUED_FEEDS_ADDED, "[]"));
-            addedQueue.remove(indexOf(downloadUrl, addedQueue));
+            JSONArray targetQueue = new JSONArray(sharedPreferences.getString(targetKey, "[]"));
+            targetQueue.put(downloadUrl);
+            JSONArray conflictingQueue = new JSONArray(sharedPreferences.getString(conflictingKey, "[]"));
+            conflictingQueue.remove(indexOf(downloadUrl, conflictingQueue));
             sharedPreferences.edit()
-                    .putString(QUEUED_FEEDS_ADDED, addedQueue.toString())
-                    .putString(QUEUED_FEEDS_REMOVED, removedQueue.toString())
+                    .putString(targetKey, targetQueue.toString())
+                    .putString(conflictingKey, conflictingQueue.toString())
                     .apply();
         } catch (JSONException jsonException) {
             jsonException.printStackTrace();

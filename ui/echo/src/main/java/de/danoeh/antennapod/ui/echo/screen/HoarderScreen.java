@@ -3,21 +3,17 @@ package de.danoeh.antennapod.ui.echo.screen;
 import android.content.Context;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
-import android.view.View;
 import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.storage.database.StatisticsItem;
 import de.danoeh.antennapod.ui.echo.R;
 import de.danoeh.antennapod.ui.echo.background.WavesBackground;
-import de.danoeh.antennapod.ui.echo.databinding.SimpleEchoScreenBinding;
 
 import java.util.ArrayList;
 
 public class HoarderScreen extends EchoScreen {
-    private final SimpleEchoScreenBinding viewBinding;
 
     public HoarderScreen(Context context, LayoutInflater layoutInflater) {
-        super(context);
-        viewBinding = SimpleEchoScreenBinding.inflate(layoutInflater);
+        super(context, layoutInflater);
         viewBinding.aboveLabel.setText(R.string.echo_hoarder_title);
         viewBinding.backgroundImage.setImageDrawable(new WavesBackground(context));
     }
@@ -40,16 +36,6 @@ public class HoarderScreen extends EchoScreen {
             viewBinding.smallLabel.setText(context.getString(R.string.echo_hoarder_comment_clean,
                     percentagePlayed, totalActivePodcasts));
         }
-    }
-
-    @Override
-    public View getView() {
-        return viewBinding.getRoot();
-    }
-
-    @Override
-    public void postInvalidate() {
-        viewBinding.backgroundImage.postInvalidate();
     }
 
     @Override

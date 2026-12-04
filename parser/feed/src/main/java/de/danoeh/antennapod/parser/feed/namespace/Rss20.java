@@ -1,7 +1,6 @@
 package de.danoeh.antennapod.parser.feed.namespace;
 
 import android.text.TextUtils;
-import android.util.Log;
 
 import androidx.core.text.HtmlCompat;
 import de.danoeh.antennapod.parser.feed.HandlerState;
@@ -11,8 +10,6 @@ import de.danoeh.antennapod.parser.feed.util.SyndStringUtils;
 import org.xml.sax.Attributes;
 
 import de.danoeh.antennapod.model.feed.FeedItem;
-import de.danoeh.antennapod.model.feed.FeedMedia;
-import de.danoeh.antennapod.parser.feed.util.MimeTypeUtils;
 
 import java.util.Locale;
 
@@ -42,35 +39,13 @@ public class Rss20 extends Namespace {
     @Override
     public SyndElement handleElementStart(String localName, HandlerState state, Attributes attributes) {
         if (ITEM.equals(localName) && CHANNEL.equals(state.getTagstack().lastElement().getName())) {
-            state.setCurrentItem(new FeedItem());
-            state.getItems().add(state.getCurrentItem());
-            state.getCurrentItem().setFeed(state.getFeed());
+            state.startNewItem();
         } else if (ENCLOSURE.equals(localName) && ITEM.equals(state.getTagstack().peek().getName())
                     && state.getCurrentItem() != null) {
             String url = attributes.getValue(ENC_URL);
-            String mimeType = MimeTypeUtils.getMimeType(attributes.getValue(ENC_TYPE), url);
-            boolean isValidMedia = MimeTypeUtils.isMediaFile(mimeType);
-            if (!isValidMedia && !MimeTypeUtils.isImageFile(mimeType) && state.getCurrentItem().getMedia() == null) {
-                isValidMedia = true;
-                mimeType = "audio/*";
-            }
-
-            if (state.getCurrentItem().getMedia() == null && isValidMedia && !TextUtils.isEmpty(url)) {
-                long size = 0;
-                try {
-                    String sizeStr = attributes.getValue(ENC_LEN);
-                    if (!TextUtils.isEmpty(sizeStr)) {
-                        size = Long.parseLong(sizeStr);
-                    }
-                    if (size < 16384) {
-                        // less than 16kb is suspicious, check manually
-                        size = 0;
-                    }
-                } catch (NumberFormatException e) {
-                    Log.d(TAG, "Length attribute could not be parsed.");
-                }
-                FeedMedia media = new FeedMedia(state.getCurrentItem(), url, size, mimeType);
-                state.getCurrentItem().setMedia(media);
+            if (!TextUtils.isEmpty(url)) {
+                attachEnclosureMedia(state.getCurrentItem(), url,
+                        attributes.getValue(ENC_TYPE), attributes.getValue(ENC_LEN), 16384, TAG);
             }
         }
         return new SyndElement(localName, this);
@@ -86,16 +61,8 @@ public class Rss20 extends Namespace {
                 if (currentItem.getTitle() == null) {
                     currentItem.setTitle(currentItem.getDescription());
                 }
-
-                if (state.getTempObjects().containsKey(Itunes.DURATION)) {
-                    if (currentItem.hasMedia()) {
-                        Integer duration = (Integer) state.getTempObjects().get(Itunes.DURATION);
-                        currentItem.getMedia().setDuration(duration);
-                    }
-                    state.getTempObjects().remove(Itunes.DURATION);
-                }
             }
-            state.setCurrentItem(null);
+            state.finishCurrentItem();
         } else if (state.getTagstack().size() >= 2 && state.getContentBuf() != null) {
             String contentRaw = state.getContentBuf().toString();
             String content = SyndStringUtils.trimAllWhitespace(contentRaw);

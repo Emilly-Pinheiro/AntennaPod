@@ -72,15 +72,7 @@ public class Media extends Namespace {
             }
 
             if ((state.getCurrentItem().getMedia() == null || isDefault) && url != null && validTypeMedia) {
-                long size = 0;
-                String sizeStr = attributes.getValue(SIZE);
-                if (!TextUtils.isEmpty(sizeStr)) {
-                    try {
-                        size = Long.parseLong(sizeStr);
-                    } catch (NumberFormatException e) {
-                        Log.e(TAG, "Size \"" + sizeStr + "\" could not be parsed.");
-                    }
-                }
+                long size = parseMediaSize(attributes.getValue(SIZE), 0, TAG);
 
                 int durationMs = 0;
                 String durationStr = attributes.getValue(DURATION);

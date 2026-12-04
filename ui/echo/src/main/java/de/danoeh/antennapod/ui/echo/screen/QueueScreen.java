@@ -1,9 +1,7 @@
 package de.danoeh.antennapod.ui.echo.screen;
 
 import android.content.Context;
-import android.util.Log;
 import android.view.LayoutInflater;
-import android.view.View;
 import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
@@ -11,23 +9,15 @@ import de.danoeh.antennapod.ui.common.Converter;
 import de.danoeh.antennapod.ui.echo.EchoConfig;
 import de.danoeh.antennapod.ui.echo.R;
 import de.danoeh.antennapod.ui.echo.background.StripesBackground;
-import de.danoeh.antennapod.ui.echo.databinding.SimpleEchoScreenBinding;
 import de.danoeh.antennapod.ui.episodes.PlaybackSpeedUtils;
-import io.reactivex.rxjava3.core.Observable;
-import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
-import io.reactivex.rxjava3.disposables.Disposable;
-import io.reactivex.rxjava3.schedulers.Schedulers;
 
 import java.util.Calendar;
 
 public class QueueScreen extends EchoScreen {
     private static final String TAG = "QueueScreen";
-    private final SimpleEchoScreenBinding viewBinding;
-    private Disposable disposable;
 
     public QueueScreen(Context context, LayoutInflater layoutInflater) {
-        super(context);
-        viewBinding = SimpleEchoScreenBinding.inflate(layoutInflater);
+        super(context, layoutInflater);
         viewBinding.backgroundImage.setImageDrawable(new StripesBackground(context));
     }
 
@@ -61,37 +51,21 @@ public class QueueScreen extends EchoScreen {
     }
 
     @Override
-    public View getView() {
-        return viewBinding.getRoot();
-    }
-
-    @Override
-    public void postInvalidate() {
-        viewBinding.backgroundImage.postInvalidate();
-    }
-
-    @Override
     public void startLoading(DBReader.StatisticsResult statisticsResult) {
-        if (disposable != null) {
-            disposable.dispose();
-        }
-        disposable = Observable.fromCallable(DBReader::getQueue)
-                .subscribeOn(Schedulers.computation())
-                .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(queue -> {
-                    long queueSecondsLeft = 0;
-                    for (FeedItem item : queue) {
-                        float playbackSpeed = 1;
-                        if (UserPreferences.timeRespectsSpeed()) {
-                            playbackSpeed = PlaybackSpeedUtils.getCurrentPlaybackSpeed(item.getMedia());
-                        }
-                        if (item.getMedia() != null) {
-                            long itemTimeLeft = item.getMedia().getDuration() - item.getMedia().getPosition();
-                            queueSecondsLeft += (long) (itemTimeLeft / playbackSpeed);
-                        }
-                    }
-                    queueSecondsLeft /= 1000;
-                    display(queue.size(), queueSecondsLeft);
-                }, error -> Log.e(TAG, Log.getStackTraceString(error)));
+        loadAsync(TAG, DBReader::getQueue, queue -> {
+            long queueSecondsLeft = 0;
+            for (FeedItem item : queue) {
+                float playbackSpeed = 1;
+                if (UserPreferences.timeRespectsSpeed()) {
+                    playbackSpeed = PlaybackSpeedUtils.getCurrentPlaybackSpeed(item.getMedia());
+                }
+                if (item.getMedia() != null) {
+                    long itemTimeLeft = item.getMedia().getDuration() - item.getMedia().getPosition();
+                    queueSecondsLeft += (long) (itemTimeLeft / playbackSpeed);
+                }
+            }
+            queueSecondsLeft /= 1000;
+            display(queue.size(), queueSecondsLeft);
+        });
     }
 }

@@ -152,19 +152,6 @@ public abstract class DateUtils {
      * @throws java.lang.NumberFormatException if the number segments contain invalid numbers.
      */
     public static long parseTimeString(final String time) {
-        String[] parts = time.split(":");
-        long result = 0;
-        int idx = 0;
-        if (parts.length == 3) {
-            // string has hours
-            result += Integer.parseInt(parts[idx]) * 3600000L;
-            idx++;
-        }
-        if (parts.length >= 2) {
-            result += Integer.parseInt(parts[idx]) * 60000L;
-            idx++;
-            result += (long) (Float.parseFloat(parts[idx]) * 1000L);
-        }
-        return result;
+        return DurationParser.inMillis(time);
     }
 }

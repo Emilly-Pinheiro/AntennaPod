@@ -1,46 +1,41 @@
 package de.danoeh.antennapod.storage.importexport;
 
 import android.content.Context;
-import android.util.Log;
-
-import org.apache.commons.io.IOUtils;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.Writer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-import de.danoeh.antennapod.model.feed.Feed;
 import de.danoeh.antennapod.model.feed.FeedItem;
 
 /** Writes saved favorites to file. */
-public class FavoritesWriter {
+public class FavoritesWriter extends HtmlExportWriter<FeedItem> {
     private static final String TAG = "FavoritesWriter";
     private static final String FAVORITE_TEMPLATE = "html-export-favorites-item-template.html";
-    private static final String FEED_TEMPLATE = "html-export-feed-template.html";
-    private static final String UTF_8 = "UTF-8";
 
     public static void writeDocument(List<FeedItem> allFavorites, Writer writer, Context context)
             throws IllegalArgumentException, IllegalStateException, IOException {
-        Log.d(TAG, "Starting to write document");
+        new FavoritesWriter().write(allFavorites, writer, context);
+    }
 
-        InputStream templateStream = context.getAssets().open("html-export-template.html");
-        String template = IOUtils.toString(templateStream, UTF_8);
-        template = template.replaceAll("\\{TITLE\\}", "Favorites");
-        String[] templateParts = template.split("\\{FEEDS\\}");
+    @Override
+    protected String getTag() {
+        return TAG;
+    }
 
-        InputStream favTemplateStream = context.getAssets().open(FAVORITE_TEMPLATE);
-        String favTemplate = IOUtils.toString(favTemplateStream, UTF_8);
+    @Override
+    protected String getTitle() {
+        return "Favorites";
+    }
 
-        InputStream feedTemplateStream = context.getAssets().open(FEED_TEMPLATE);
-        String feedTemplate = IOUtils.toString(feedTemplateStream, UTF_8);
-
+    @Override
+    protected void writeEntries(List<FeedItem> allFavorites, Writer writer, Context context, String feedTemplate)
+            throws IOException {
+        String favTemplate = loadAssetTemplate(context, FAVORITE_TEMPLATE);
         Map<Long, List<FeedItem>> favoriteByFeed = getFeedMap(allFavorites);
-
-        writer.append(templateParts[0]);
 
         for (final Map.Entry<Long, List<FeedItem>> feedId : favoriteByFeed.entrySet()) {
             final List<FeedItem> favorites = feedId.getValue();
@@ -53,10 +48,6 @@ public class FavoritesWriter {
             }
             writer.append("</ul></div></li>\n");
         }
-
-        writer.append(templateParts[1]);
-
-        Log.d(TAG, "Finished writing document");
     }
 
     /**
@@ -80,16 +71,6 @@ public class FavoritesWriter {
         }
 
         return feedMap;
-    }
-
-    private static void writeFeed(Writer writer, Feed feed, String feedTemplate) throws IOException {
-        String feedInfo = feedTemplate
-                .replace("{FEED_IMG}", feed.getImageUrl())
-                .replace("{FEED_TITLE}", feed.getTitle())
-                .replace("{FEED_LINK}", feed.getLink())
-                .replace("{FEED_WEBSITE}", feed.getDownloadUrl());
-
-        writer.append(feedInfo);
     }
 
     private static void writeFavoriteItem(Writer writer, FeedItem item, String favoriteTemplate) throws IOException {

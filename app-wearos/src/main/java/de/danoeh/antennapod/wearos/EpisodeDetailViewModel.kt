@@ -64,27 +64,19 @@ class EpisodeDetailViewModel(application: Application, private val episode: Feed
         }
     }
 
-    fun play() {
+    fun play() = sendCommand(WearDataPaths.playPath(episode.id))
+
+    fun pause() = sendCommand(WearDataPaths.PAUSE)
+
+    fun skipForward() = sendCommand(WearDataPaths.SKIP_FORWARD)
+
+    fun skipBackward() = sendCommand(WearDataPaths.SKIP_BACKWARD)
+
+    fun openOnPhone() = sendCommand(WearDataPaths.openOnPhonePath(episode.id))
+
+    private fun sendCommand(path: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            WearMessageSender.send(getApplication(), WearDataPaths.playPath(episode.id))
-        }
-    }
-
-    fun pause() {
-        viewModelScope.launch(Dispatchers.IO) { WearMessageSender.send(getApplication(), WearDataPaths.PAUSE) }
-    }
-
-    fun skipForward() {
-        viewModelScope.launch(Dispatchers.IO) { WearMessageSender.send(getApplication(), WearDataPaths.SKIP_FORWARD) }
-    }
-
-    fun skipBackward() {
-        viewModelScope.launch(Dispatchers.IO) { WearMessageSender.send(getApplication(), WearDataPaths.SKIP_BACKWARD) }
-    }
-
-    fun openOnPhone() {
-        viewModelScope.launch(Dispatchers.IO) {
-            WearMessageSender.send(getApplication(), WearDataPaths.openOnPhonePath(episode.id))
+            WearMessageSender.send(getApplication(), path)
         }
     }
 

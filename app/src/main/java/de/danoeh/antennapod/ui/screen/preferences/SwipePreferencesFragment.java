@@ -25,32 +25,18 @@ public class SwipePreferencesFragment extends AnimatedPreferenceFragment {
     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
         addPreferencesFromResource(R.xml.preferences_swipe);
 
-        findPreference(PREF_SWIPE_QUEUE).setOnPreferenceClickListener(preference -> {
-            new SwipeActionsDialog(requireContext(), QueueFragment.TAG).show(() -> { });
-            return true;
-        });
-        findPreference(PREF_SWIPE_INBOX).setOnPreferenceClickListener(preference -> {
-            new SwipeActionsDialog(requireContext(), InboxFragment.TAG).show(() -> { });
-            return true;
-        });
-        findPreference(PREF_SWIPE_EPISODES).setOnPreferenceClickListener(preference -> {
-            new SwipeActionsDialog(requireContext(), AllEpisodesFragment.TAG).show(() -> { });
-            return true;
-        });
-        findPreference(PREF_SWIPE_DOWNLOADS).setOnPreferenceClickListener(preference -> {
-            new SwipeActionsDialog(requireContext(), CompletedDownloadsFragment.TAG).show(() -> { });
-            return true;
-        });
-        findPreference(PREF_SWIPE_FEED).setOnPreferenceClickListener(preference -> {
-            new SwipeActionsDialog(requireContext(), FeedItemlistFragment.TAG).show(() -> { });
-            return true;
-        });
-        findPreference(PREF_SWIPE_HISTORY).setOnPreferenceClickListener(preference -> {
-            new SwipeActionsDialog(requireContext(), PlaybackHistoryFragment.TAG).show(() -> { });
-            return true;
-        });
-        findPreference(PREF_SWIPE_FAVORITES).setOnPreferenceClickListener(preference -> {
-            new SwipeActionsDialog(requireContext(), FavoritesFragment.TAG).show(() -> { });
+        setupSwipePreference(PREF_SWIPE_QUEUE, QueueFragment.TAG);
+        setupSwipePreference(PREF_SWIPE_INBOX, InboxFragment.TAG);
+        setupSwipePreference(PREF_SWIPE_EPISODES, AllEpisodesFragment.TAG);
+        setupSwipePreference(PREF_SWIPE_DOWNLOADS, CompletedDownloadsFragment.TAG);
+        setupSwipePreference(PREF_SWIPE_FEED, FeedItemlistFragment.TAG);
+        setupSwipePreference(PREF_SWIPE_HISTORY, PlaybackHistoryFragment.TAG);
+        setupSwipePreference(PREF_SWIPE_FAVORITES, FavoritesFragment.TAG);
+    }
+
+    private void setupSwipePreference(String preferenceKey, String fragmentTag) {
+        findPreference(preferenceKey).setOnPreferenceClickListener(preference -> {
+            new SwipeActionsDialog(requireContext(), fragmentTag).show(() -> { });
             return true;
         });
     }

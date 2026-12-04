@@ -1,6 +1,7 @@
 package de.danoeh.antennapod.net.sync.gpoddernet.mapper;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import de.danoeh.antennapod.net.sync.serviceinterface.EpisodeAction;
 import de.danoeh.antennapod.net.sync.serviceinterface.EpisodeActionChanges;
@@ -17,27 +18,46 @@ public class ResponseMapper {
 
     public static SubscriptionChanges readSubscriptionChangesFromJsonObject(@NonNull JSONObject object)
             throws JSONException {
-
-        List<String> added = new LinkedList<>();
-        JSONArray jsonAdded = object.getJSONArray("add");
-        for (int i = 0; i < jsonAdded.length(); i++) {
-            String addedUrl = jsonAdded.getString(i);
-            // gpodder escapes colons unnecessarily
-            addedUrl = addedUrl.replace("%3A", ":");
-            added.add(addedUrl);
-        }
-
-        List<String> removed = new LinkedList<>();
-        JSONArray jsonRemoved = object.getJSONArray("remove");
-        for (int i = 0; i < jsonRemoved.length(); i++) {
-            String removedUrl = jsonRemoved.getString(i);
-            // gpodder escapes colons unnecessarily
-            removedUrl = removedUrl.replace("%3A", ":");
-            removed.add(removedUrl);
-        }
-
+        List<String> added = readUrlList(object, "add");
+        List<String> removed = readUrlList(object, "remove");
         long timestamp = object.getLong("timestamp");
         return new SubscriptionChanges(added, removed, timestamp);
+    }
+
+    private static List<String> readUrlList(@NonNull JSONObject object, String key) throws JSONException {
+        List<String> urls = new LinkedList<>();
+        JSONArray jsonUrls = object.getJSONArray(key);
+        for (int i = 0; i < jsonUrls.length(); i++) {
+            String url = jsonUrls.getString(i);
+            // gpodder escapes colons unnecessarily
+            url = url.replace("%3A", ":");
+            urls.add(url);
+        }
+        return urls;
+    }
+
+    public static JSONObject writeSubscriptionChangesToJsonObject(List<String> added, List<String> removed)
+            throws JSONException {
+        JSONObject requestObject = new JSONObject();
+        requestObject.put("add", new JSONArray(added));
+        requestObject.put("remove", new JSONArray(removed));
+        return requestObject;
+    }
+
+    public static JSONArray writeEpisodeActionsToJsonArray(List<EpisodeAction> episodeActions, int from, int to,
+                                                           @Nullable String deviceId) throws JSONException {
+        JSONArray list = new JSONArray();
+        for (int i = from; i < to; i++) {
+            EpisodeAction episodeAction = episodeActions.get(i);
+            JSONObject obj = episodeAction.writeToJsonObject();
+            if (obj != null) {
+                if (deviceId != null) {
+                    obj.put("device", deviceId);
+                }
+                list.put(obj);
+            }
+        }
+        return list;
     }
 
     public static EpisodeActionChanges readEpisodeActionsFromJsonObject(@NonNull JSONObject object)

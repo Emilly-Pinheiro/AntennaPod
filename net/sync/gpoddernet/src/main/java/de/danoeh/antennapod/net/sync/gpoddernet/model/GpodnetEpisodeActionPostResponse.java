@@ -1,13 +1,9 @@
 package de.danoeh.antennapod.net.sync.gpoddernet.model;
 
-import androidx.collection.ArrayMap;
-
 import de.danoeh.antennapod.net.sync.serviceinterface.UploadChangesResponse;
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
-import org.json.JSONArray;
 import org.json.JSONException;
-import org.json.JSONObject;
 
 import java.util.Map;
 
@@ -30,15 +26,8 @@ public class GpodnetEpisodeActionPostResponse extends UploadChangesResponse {
      * @throws org.json.JSONException If the method could not parse the JSONObject.
      */
     public static GpodnetEpisodeActionPostResponse fromJSONObject(String objectString) throws JSONException {
-        final JSONObject object = new JSONObject(objectString);
-        final long timestamp = object.getLong("timestamp");
-        JSONArray urls = object.getJSONArray("update_urls");
-        Map<String, String> updatedUrls = new ArrayMap<>(urls.length());
-        for (int i = 0; i < urls.length(); i++) {
-            JSONArray urlPair = urls.getJSONArray(i);
-            updatedUrls.put(urlPair.getString(0), urlPair.getString(1));
-        }
-        return new GpodnetEpisodeActionPostResponse(timestamp, updatedUrls);
+        GpodnetUploadChangesResponse response = GpodnetUploadChangesResponse.fromJSONObject(objectString);
+        return new GpodnetEpisodeActionPostResponse(response.timestamp, response.updatedUrls);
     }
 
     @Override

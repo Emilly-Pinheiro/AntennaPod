@@ -1,12 +1,9 @@
 package de.danoeh.antennapod.ui.view;
 
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
-import android.os.Build;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.view.ContextMenu;
@@ -21,7 +18,6 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import android.widget.TextView;
-import androidx.core.content.ContextCompat;
 import androidx.core.util.Consumer;
 
 import com.google.android.material.snackbar.Snackbar;
@@ -29,6 +25,7 @@ import com.google.android.material.snackbar.Snackbar;
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.event.MessageEvent;
 import de.danoeh.antennapod.ui.MenuItemUtils;
+import de.danoeh.antennapod.ui.common.ClipboardUtils;
 import de.danoeh.antennapod.ui.common.Converter;
 import de.danoeh.antennapod.ui.common.IntentUtils;
 import de.danoeh.antennapod.net.common.NetworkUtils;
@@ -124,12 +121,7 @@ public class ShownotesWebView extends WebView implements View.OnLongClickListene
             return true;
         } else if (r != null && r.getType() == HitTestResult.EMAIL_TYPE) {
             Log.d(TAG, "E-Mail of webview was long-pressed. Extra: " + r.getExtra());
-            ClipboardManager clipboardManager = ContextCompat.getSystemService(this.getContext(),
-                                                                               ClipboardManager.class);
-            if (clipboardManager != null) {
-                clipboardManager.setPrimaryClip(ClipData.newPlainText("AntennaPod", r.getExtra()));
-            }
-            if (Build.VERSION.SDK_INT <= 32) {
+            if (ClipboardUtils.copyText(this.getContext(), "AntennaPod", r.getExtra())) {
                 EventBus.getDefault().post(new MessageEvent(
                         getContext().getResources().getString(R.string.copied_to_clipboard)));
             }
@@ -150,11 +142,7 @@ public class ShownotesWebView extends WebView implements View.OnLongClickListene
         } else if (itemId == R.id.share_url_item) {
             ShareUtils.shareLink(getContext(), selectedUrl);
         } else if (itemId == R.id.copy_url_item) {
-            ClipData clipData = ClipData.newPlainText(selectedUrl, selectedUrl);
-            ClipboardManager cm = (ClipboardManager) getContext()
-                    .getSystemService(Context.CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(clipData);
-            if (Build.VERSION.SDK_INT < 32) {
+            if (ClipboardUtils.copyText(getContext(), selectedUrl, selectedUrl)) {
                 Snackbar s = Snackbar.make(this, R.string.copied_to_clipboard, Snackbar.LENGTH_LONG);
                 s.getView().setElevation(100);
                 s.show();

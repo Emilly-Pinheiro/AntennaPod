@@ -15,12 +15,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
-import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.charset.Charset;
@@ -30,7 +27,6 @@ import java.util.Locale;
 
 import de.danoeh.antennapod.net.sync.gpoddernet.mapper.ResponseMapper;
 import de.danoeh.antennapod.net.sync.gpoddernet.model.GpodnetDevice;
-import de.danoeh.antennapod.net.sync.gpoddernet.model.GpodnetEpisodeActionPostResponse;
 import de.danoeh.antennapod.net.sync.gpoddernet.model.GpodnetUploadChangesResponse;
 import okhttp3.Credentials;
 import okhttp3.MediaType;
@@ -49,10 +45,7 @@ public class GpodnetService implements ISyncService {
     private static final int UPLOAD_BULK_SIZE = 30;
     private static final MediaType TEXT = MediaType.parse("plain/text; charset=utf-8");
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
-    private String baseScheme;
-    private int basePort;
-    private final String baseHost;
-    private final String baseFolder;
+    private final HostnameParser hostname;
     private final String deviceId;
     private String username;
     private String password;
@@ -66,11 +59,7 @@ public class GpodnetService implements ISyncService {
         this.deviceId = deviceId;
         this.username = username;
         this.password = password;
-        HostnameParser hostname = new HostnameParser(baseHostUrl == null ? DEFAULT_BASE_HOST : baseHostUrl);
-        this.baseHost = hostname.host;
-        this.basePort = hostname.port;
-        this.baseScheme = hostname.scheme;
-        this.baseFolder = hostname.subfolder;
+        this.hostname = new HostnameParser(baseHostUrl == null ? DEFAULT_BASE_HOST : baseHostUrl);
     }
 
     private void requireLoggedIn() {
@@ -89,8 +78,7 @@ public class GpodnetService implements ISyncService {
     public List<GpodnetDevice> getDevices() throws GpodnetServiceException {
         requireLoggedIn();
         try {
-            URL url = new URI(baseScheme, null, baseHost, basePort,
-                    String.format("%s/api/2/devices/%s.json", baseFolder, username), null, null).toURL();
+            URL url = hostname.buildUrl(String.format("/api/2/devices/%s.json", username));
             Request.Builder request = new Request.Builder().url(url);
             String response = executeRequest(request);
             JSONArray devicesArray = new JSONArray(response);
@@ -113,8 +101,7 @@ public class GpodnetService implements ISyncService {
             throws GpodnetServiceException {
         requireLoggedIn();
         try {
-            URL url = new URI(baseScheme, null, baseHost, basePort,
-                    String.format("%s/api/2/devices/%s/%s.json", baseFolder, username, deviceId), null, null).toURL();
+            URL url = hostname.buildUrl(String.format("/api/2/devices/%s/%s.json", username, deviceId));
             String content;
             if (caption != null || type != null) {
                 JSONObject jsonContent = new JSONObject();
@@ -154,13 +141,8 @@ public class GpodnetService implements ISyncService {
             throws GpodnetServiceException {
         requireLoggedIn();
         try {
-            URL url = new URI(baseScheme, null, baseHost, basePort,
-                    String.format("%s/api/2/subscriptions/%s/%s.json", baseFolder, username, deviceId),
-                    null, null).toURL();
-
-            final JSONObject requestObject = new JSONObject();
-            requestObject.put("add", new JSONArray(added));
-            requestObject.put("remove", new JSONArray(removed));
+            URL url = hostname.buildUrl(String.format("/api/2/subscriptions/%s/%s.json", username, deviceId));
+            JSONObject requestObject = ResponseMapper.writeSubscriptionChangesToJsonObject(added, removed);
 
             RequestBody body = RequestBody.create(requestObject.toString(), JSON);
             Request.Builder request = new Request.Builder().post(body).url(url);
@@ -187,9 +169,9 @@ public class GpodnetService implements ISyncService {
     public SubscriptionChanges getSubscriptionChanges(long timestamp) throws GpodnetServiceException {
         requireLoggedIn();
         String params = String.format(Locale.US, "since=%d", timestamp);
-        String path = String.format("%s/api/2/subscriptions/%s/%s.json", baseFolder, username, deviceId);
+        String path = String.format("/api/2/subscriptions/%s/%s.json", username, deviceId);
         try {
-            URL url = new URI(baseScheme, null, baseHost, basePort, path, params, null).toURL();
+            URL url = hostname.buildUrl(path, params);
             Request.Builder request = new Request.Builder().url(url);
 
             String response = executeRequest(request);
@@ -231,24 +213,14 @@ public class GpodnetService implements ISyncService {
             throws SyncServiceException {
         try {
             Log.d(TAG, "Uploading partial actions " + from + " to " + to + " of " + episodeActions.size());
-            URL url = new URI(baseScheme, null, baseHost, basePort,
-                    String.format("%s/api/2/episodes/%s.json", baseFolder, username), null, null).toURL();
-
-            final JSONArray list = new JSONArray();
-            for (int i = from; i < to; i++) {
-                EpisodeAction episodeAction = episodeActions.get(i);
-                JSONObject obj = episodeAction.writeToJsonObject();
-                if (obj != null) {
-                    obj.put("device", deviceId);
-                    list.put(obj);
-                }
-            }
+            URL url = hostname.buildUrl(String.format("/api/2/episodes/%s.json", username));
+            JSONArray list = ResponseMapper.writeEpisodeActionsToJsonArray(episodeActions, from, to, deviceId);
 
             RequestBody body = RequestBody.create(list.toString(), JSON);
             Request.Builder request = new Request.Builder().post(body).url(url);
 
             final String response = executeRequest(request);
-            return GpodnetEpisodeActionPostResponse.fromJSONObject(response);
+            return GpodnetUploadChangesResponse.fromJSONObject(response);
         } catch (JSONException | MalformedURLException | URISyntaxException e) {
             e.printStackTrace();
             throw new SyncServiceException(e);
@@ -268,9 +240,9 @@ public class GpodnetService implements ISyncService {
     public EpisodeActionChanges getEpisodeActionChanges(long timestamp) throws SyncServiceException {
         requireLoggedIn();
         String params = String.format(Locale.US, "since=%d", timestamp);
-        String path = String.format("%s/api/2/episodes/%s.json", baseFolder, username);
+        String path = String.format("/api/2/episodes/%s.json", username);
         try {
-            URL url = new URI(baseScheme, null, baseHost, basePort, path, params, null).toURL();
+            URL url = hostname.buildUrl(path, params);
             Request.Builder request = new Request.Builder().url(url);
 
             String response = executeRequest(request);
@@ -296,8 +268,7 @@ public class GpodnetService implements ISyncService {
     public void login() throws GpodnetServiceException {
         URL url;
         try {
-            url = new URI(baseScheme, null, baseHost, basePort,
-                    String.format("%s/api/2/auth/%s/login.json", baseFolder, username), null, null).toURL();
+            url = hostname.buildUrl(String.format("/api/2/auth/%s/login.json", username));
         } catch (MalformedURLException | URISyntaxException e) {
             e.printStackTrace();
             throw new GpodnetServiceException(e);
@@ -307,9 +278,9 @@ public class GpodnetService implements ISyncService {
         try {
             String credential = Credentials.basic(username, password, Charset.forName("UTF-8"));
             Request authRequest = request.newBuilder().header("Authorization", credential).build();
-            Response response = httpClient.newCall(authRequest).execute();
-            checkStatusCode(response);
-            response.body().close();
+            try (Response response = httpClient.newCall(authRequest).execute()) {
+                checkStatusCode(response);
+            }
             this.loggedIn = true;
         } catch (Exception e) {
             e.printStackTrace();
@@ -319,42 +290,10 @@ public class GpodnetService implements ISyncService {
 
     private String executeRequest(@NonNull Request.Builder requestB) throws GpodnetServiceException {
         Request request = requestB.build();
-        String responseString;
-        Response response;
-        ResponseBody body = null;
-        try {
-
-            response = httpClient.newCall(request).execute();
+        try (Response response = httpClient.newCall(request).execute()) {
             checkStatusCode(response);
-            body = response.body();
-            responseString = getStringFromResponseBody(body);
-        } catch (IOException e) {
-            e.printStackTrace();
-            throw new GpodnetServiceException(e);
-        } finally {
-            if (body != null) {
-                body.close();
-            }
-        }
-        return responseString;
-    }
-
-    private String getStringFromResponseBody(@NonNull ResponseBody body) throws GpodnetServiceException {
-        ByteArrayOutputStream outputStream;
-        int contentLength = (int) body.contentLength();
-        if (contentLength > 0) {
-            outputStream = new ByteArrayOutputStream(contentLength);
-        } else {
-            outputStream = new ByteArrayOutputStream();
-        }
-        try {
-            byte[] buffer = new byte[8 * 1024];
-            InputStream in = body.byteStream();
-            int count;
-            while ((count = in.read(buffer)) > 0) {
-                outputStream.write(buffer, 0, count);
-            }
-            return outputStream.toString("UTF-8");
+            ResponseBody body = response.body();
+            return body != null ? body.string() : "";
         } catch (IOException e) {
             e.printStackTrace();
             throw new GpodnetServiceException(e);
@@ -375,10 +314,10 @@ public class GpodnetService implements ISyncService {
                     }
                 }
                 if (responseCode >= 500) {
-                    throw new GpodnetServiceBadStatusCodeException(this.baseHost + " is currently unavailable (code "
+                    throw new GpodnetServiceBadStatusCodeException(hostname.host + " is currently unavailable (code "
                             + responseCode + ")", responseCode);
                 } else {
-                    throw new GpodnetServiceBadStatusCodeException("Unable to connect to " + this.baseHost + " (code "
+                    throw new GpodnetServiceBadStatusCodeException("Unable to connect to " + hostname.host + " (code "
                             + responseCode + ": " + response.message() + ")", responseCode);
                 }
             }

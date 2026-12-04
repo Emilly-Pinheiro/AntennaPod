@@ -1,5 +1,6 @@
 package de.danoeh.antennapod.wearos
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -10,9 +11,8 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModelProvider
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.dynamicColorScheme
 import de.danoeh.antennapod.model.feed.FeedItem
+import de.danoeh.antennapod.wearos.composable.AntennaPodWearTheme
 import de.danoeh.antennapod.wearos.composable.ListItem
 import de.danoeh.antennapod.wearos.composable.ListScaffold
 
@@ -26,15 +26,12 @@ class EpisodeListActivity : ComponentActivity() {
         val viewModel = ViewModelProvider(this, EpisodeListViewModel.factory(path))[EpisodeListViewModel::class.java]
 
         setContent {
-            MaterialTheme(colorScheme = dynamicColorScheme(this) ?: MaterialTheme.colorScheme) {
+            AntennaPodWearTheme {
                 val uiState by viewModel.uiState.collectAsState()
                 EpisodeListScreen(
                     uiState = uiState,
                     onOpenEpisodeDetail = { episode ->
-                        val intent = Intent(this, EpisodeDetailActivity::class.java).apply {
-                            putExtra(EpisodeDetailActivity.EXTRA_EPISODE, episode)
-                        }
-                        startActivity(intent)
+                        startActivity(EpisodeDetailActivity.createIntent(this, episode))
                     }
                 )
             }
@@ -43,13 +40,18 @@ class EpisodeListActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_PATH = "path"
+
+        fun createIntent(context: Context, path: String): Intent =
+            Intent(context, EpisodeListActivity::class.java).apply {
+                putExtra(EXTRA_PATH, path)
+            }
     }
 }
 
 @Composable
-fun EpisodeListScreen(uiState: EpisodeListUiState, onOpenEpisodeDetail: (FeedItem) -> Unit) {
+fun EpisodeListScreen(uiState: WearListUiState<FeedItem>, onOpenEpisodeDetail: (FeedItem) -> Unit) {
     val scrollState = rememberScalingLazyListState()
-    val episodes: List<FeedItem>? = uiState.episodes
+    val episodes: List<FeedItem>? = uiState.items
 
     ListScaffold(
         titleRes = uiState.titleRes,

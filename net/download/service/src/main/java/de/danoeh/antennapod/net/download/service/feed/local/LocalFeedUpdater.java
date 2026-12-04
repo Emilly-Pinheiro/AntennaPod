@@ -10,9 +10,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.apache.commons.io.FilenameUtils;
-import org.apache.commons.io.input.CountingInputStream;
 
-import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.text.ParseException;
@@ -42,11 +40,9 @@ import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.model.playback.MediaType;
 import de.danoeh.antennapod.parser.feed.util.MimeTypeUtils;
-import de.danoeh.antennapod.parser.media.id3.ID3ReaderException;
-import de.danoeh.antennapod.parser.media.id3.Id3MetadataReader;
-import de.danoeh.antennapod.parser.media.m4a.M4AMetadataReader;
-import de.danoeh.antennapod.parser.media.vorbis.VorbisCommentMetadataReader;
-import de.danoeh.antennapod.parser.media.vorbis.VorbisCommentReaderException;
+import de.danoeh.antennapod.parser.media.MediaFormatDetector;
+import de.danoeh.antennapod.parser.media.MediaReaderException;
+import de.danoeh.antennapod.parser.media.MediaReaderFactory;
 
 public class LocalFeedUpdater {
     private static final String TAG = "LocalFeedUpdater";
@@ -234,29 +230,44 @@ public class LocalFeedUpdater {
 
             item.getMedia().setHasEmbeddedPicture(mediaMetadataRetriever.getEmbeddedPicture() != null);
 
-            try (InputStream inputStream = context.getContentResolver().openInputStream(file.getUri())) {
-                Id3MetadataReader reader = new Id3MetadataReader(
-                        new CountingInputStream(new BufferedInputStream(inputStream)));
-                reader.readInputStream();
-                item.setDescriptionIfLonger(reader.getComment());
-            } catch (IOException | ID3ReaderException e) {
-                Log.d(TAG, "Unable to parse ID3 of " + file.getUri() + ": " + e.getMessage());
+            loadDescriptionFromMediaFile(context, file.getUri(), item);
+        }
+    }
 
-                try (InputStream inputStream = context.getContentResolver().openInputStream(file.getUri())) {
-                    VorbisCommentMetadataReader reader = new VorbisCommentMetadataReader(inputStream);
-                    reader.readInputStream();
-                    item.setDescriptionIfLonger(reader.getDescription());
-                } catch (IOException | VorbisCommentReaderException e2) {
-                    Log.d(TAG, "Unable to parse vorbis comments of " + file.getUri() + ": " + e2.getMessage());
-                }
+    private static void loadDescriptionFromMediaFile(Context context, Uri fileUri, FeedItem item) {
+        MediaFormatDetector.Format detectedFormat = MediaFormatDetector.Format.UNKNOWN;
+        try (InputStream inputStream = context.getContentResolver().openInputStream(fileUri)) {
+            if (inputStream == null) {
+                return;
             }
+            MediaFormatDetector.Result detection = MediaFormatDetector.detect(inputStream);
+            detectedFormat = detection.format;
+            MediaFormatDetector.Format initialFormat = detectedFormat != MediaFormatDetector.Format.UNKNOWN
+                    ? detectedFormat
+                    : MediaFormatDetector.Format.ID3;
+            String description = MediaReaderFactory.createMetadataReader(initialFormat)
+                    .readDescription(detection.prependTo(inputStream));
+            item.setDescriptionIfLonger(description);
+        } catch (IOException | MediaReaderException e) {
+            Log.d(TAG, "Unable to parse metadata (" + detectedFormat + ") of " + fileUri + ": " + e.getMessage());
+        }
 
-            try (InputStream inputStream = context.getContentResolver().openInputStream(file.getUri())) {
-                M4AMetadataReader reader = new M4AMetadataReader(new BufferedInputStream(inputStream));
-                reader.readInputStream();
-                item.setDescriptionIfLonger(reader.getDescription());
-            } catch (IOException e) {
-                Log.d(TAG, "Unable to parse m4a metadata of " + file.getUri() + ": " + e.getMessage());
+        if (detectedFormat == MediaFormatDetector.Format.UNKNOWN) {
+            MediaFormatDetector.Format[] fallbackFormats = {
+                    MediaFormatDetector.Format.OGG,
+                    MediaFormatDetector.Format.M4A
+            };
+            for (MediaFormatDetector.Format format : fallbackFormats) {
+                try (InputStream inputStream = context.getContentResolver().openInputStream(fileUri)) {
+                    if (inputStream == null) {
+                        return;
+                    }
+                    String description = MediaReaderFactory.createMetadataReader(format)
+                            .readDescription(inputStream);
+                    item.setDescriptionIfLonger(description);
+                } catch (IOException | MediaReaderException e) {
+                    Log.d(TAG, "Unable to parse metadata (" + format + ") of " + fileUri + ": " + e.getMessage());
+                }
             }
         }
     }

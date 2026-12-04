@@ -1,6 +1,7 @@
 package de.danoeh.antennapod.net.sync.service;
 
 import android.content.Context;
+import androidx.core.util.Consumer;
 import androidx.work.BackoffPolicy;
 import androidx.work.Constraints;
 import androidx.work.ExistingWorkPolicy;
@@ -28,8 +29,7 @@ public class SynchronizationQueueImpl extends SynchronizationQueue {
     }
 
     public void sync() {
-        OneTimeWorkRequest workRequest = getWorkRequest().build();
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK_ID_SYNC, ExistingWorkPolicy.REPLACE, workRequest);
+        enqueueWork(getWorkRequest().build());
     }
 
     public void syncIfNotSyncedRecently() {
@@ -39,9 +39,12 @@ public class SynchronizationQueueImpl extends SynchronizationQueue {
     }
 
     public void syncImmediately() {
-        OneTimeWorkRequest workRequest = getWorkRequest()
+        enqueueWork(getWorkRequest()
                 .setInitialDelay(0L, TimeUnit.SECONDS)
-                .build();
+                .build());
+    }
+
+    private void enqueueWork(OneTimeWorkRequest workRequest) {
         WorkManager.getInstance(context).enqueueUniqueWork(WORK_ID_SYNC, ExistingWorkPolicy.REPLACE, workRequest);
     }
 
@@ -84,31 +87,23 @@ public class SynchronizationQueueImpl extends SynchronizationQueue {
     }
 
     public void enqueueFeedAdded(String downloadUrl) {
-        if (!SynchronizationSettings.isProviderConnected()) {
-            return;
-        }
-        LockingAsyncExecutor.executeLockedAsync(() -> {
-            new SynchronizationQueueStorage(context).enqueueFeedAdded(downloadUrl);
-            sync();
-        });
+        enqueueIfConnected(storage -> storage.enqueueFeedAdded(downloadUrl));
     }
 
     public void enqueueFeedRemoved(String downloadUrl) {
-        if (!SynchronizationSettings.isProviderConnected()) {
-            return;
-        }
-        LockingAsyncExecutor.executeLockedAsync(() -> {
-            new SynchronizationQueueStorage(context).enqueueFeedRemoved(downloadUrl);
-            sync();
-        });
+        enqueueIfConnected(storage -> storage.enqueueFeedRemoved(downloadUrl));
     }
 
     public void enqueueEpisodeAction(EpisodeAction action) {
+        enqueueIfConnected(storage -> storage.enqueueEpisodeAction(action));
+    }
+
+    private void enqueueIfConnected(Consumer<SynchronizationQueueStorage> action) {
         if (!SynchronizationSettings.isProviderConnected()) {
             return;
         }
         LockingAsyncExecutor.executeLockedAsync(() -> {
-            new SynchronizationQueueStorage(context).enqueueEpisodeAction(action);
+            action.accept(new SynchronizationQueueStorage(context));
             sync();
         });
     }

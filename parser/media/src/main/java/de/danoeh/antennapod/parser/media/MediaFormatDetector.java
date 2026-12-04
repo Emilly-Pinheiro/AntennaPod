@@ -1,7 +1,9 @@
 package de.danoeh.antennapod.parser.media;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.util.Arrays;
 
 public final class MediaFormatDetector {
@@ -52,6 +54,10 @@ public final class MediaFormatDetector {
         Result(Format format, byte[] bytes) {
             this.format = format;
             this.bytes = bytes;
+        }
+
+        public InputStream prependTo(InputStream remaining) {
+            return new SequenceInputStream(new ByteArrayInputStream(bytes), remaining);
         }
     }
 }

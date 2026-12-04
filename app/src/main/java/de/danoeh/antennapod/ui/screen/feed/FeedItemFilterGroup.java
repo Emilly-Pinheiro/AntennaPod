@@ -2,8 +2,9 @@ package de.danoeh.antennapod.ui.screen.feed;
 
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.model.feed.FeedItemFilter;
+import de.danoeh.antennapod.ui.FilterGroup;
 
-public enum FeedItemFilterGroup {
+public enum FeedItemFilterGroup implements FilterGroup {
     PLAYED(new ItemProperties(R.string.hide_played_episodes_label, FeedItemFilter.PLAYED),
             new ItemProperties(R.string.not_played, FeedItemFilter.UNPLAYED)),
     PAUSED(new ItemProperties(R.string.hide_paused_episodes_label, FeedItemFilter.PAUSED),
@@ -23,15 +24,8 @@ public enum FeedItemFilterGroup {
         this.values = values;
     }
 
-    public static class ItemProperties {
-
-        public final int displayName;
-        public final String filterId;
-
-        public ItemProperties(int displayName, String filterId) {
-            this.displayName = displayName;
-            this.filterId = filterId;
-        }
-
+    @Override
+    public ItemProperties[] getValues() {
+        return values;
     }
 }

@@ -1,35 +1,16 @@
 package de.danoeh.antennapod.ui.discovery;
 
-import android.content.Context;
-import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
-import android.widget.Button;
-import android.widget.GridView;
-import android.widget.ProgressBar;
-import android.widget.TextView;
-import androidx.annotation.NonNull;
 import androidx.appcompat.widget.Toolbar;
-import androidx.fragment.app.Fragment;
-import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputLayout;
-import de.danoeh.antennapod.net.discovery.BuildConfig;
-import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.event.DiscoveryDefaultUpdateEvent;
-import de.danoeh.antennapod.net.discovery.ItunesTopListLoader;
-import de.danoeh.antennapod.net.discovery.PodcastSearchResult;
-import de.danoeh.antennapod.ui.appstartintent.OnlineFeedviewActivityStarter;
-import io.reactivex.rxjava3.core.Observable;
-import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
-import io.reactivex.rxjava3.disposables.Disposable;
-import io.reactivex.rxjava3.schedulers.Schedulers;
 import org.greenrobot.eventbus.EventBus;
 
 import java.util.ArrayList;
@@ -43,119 +24,39 @@ import java.util.Map;
 /**
  * Searches iTunes store for top podcasts and displays results in a list.
  */
-public class DiscoveryFragment extends Fragment implements Toolbar.OnMenuItemClickListener {
+public class DiscoveryFragment extends BaseOnlineSearchFragment implements Toolbar.OnMenuItemClickListener {
     public static final String TAG = "DiscoveryFragment";
     private static final int NUM_OF_TOP_PODCASTS = 25;
-    private SharedPreferences prefs;
-
-    /**
-     * Adapter responsible with the search results.
-     */
-    private OnlineSearchAdapter adapter;
-    private GridView gridView;
-    private ProgressBar progressBar;
-    private TextView txtvError;
-    private Button butRetry;
-    private TextView txtvEmpty;
-
-    /**
-     * List of podcasts retreived from the search.
-     */
-    private List<PodcastSearchResult> searchResults;
-    private List<PodcastSearchResult> topList;
-    private Disposable disposable;
+    private DiscoveryTopListHelper topListHelper;
     private String countryCode = "US";
     private boolean hidden;
-    private boolean needsConfirm;
-    private MaterialToolbar toolbar;
 
     public DiscoveryFragment() {
         // Required empty public constructor
     }
 
-    /**
-     * Replace adapter data with provided search results from SearchTask.
-     *
-     * @param result List of Podcast objects containing search results
-     */
-    private void updateData(List<PodcastSearchResult> result) {
-        this.searchResults = result;
-        adapter.clear();
-        if (result != null && result.size() > 0) {
-            gridView.setVisibility(View.VISIBLE);
-            txtvEmpty.setVisibility(View.GONE);
-            for (PodcastSearchResult p : result) {
-                adapter.add(p);
-            }
-            adapter.notifyDataSetInvalidated();
-        } else {
-            gridView.setVisibility(View.GONE);
-            txtvEmpty.setVisibility(View.VISIBLE);
-        }
-    }
-
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        prefs = getActivity().getSharedPreferences(ItunesTopListLoader.PREFS, Context.MODE_PRIVATE);
-        countryCode = prefs.getString(ItunesTopListLoader.PREF_KEY_COUNTRY_CODE, Locale.getDefault().getCountry());
-        hidden = prefs.getBoolean(ItunesTopListLoader.PREF_KEY_HIDDEN_DISCOVERY_COUNTRY, false);
-        needsConfirm = prefs.getBoolean(ItunesTopListLoader.PREF_KEY_NEEDS_CONFIRM, true);
+        topListHelper = new DiscoveryTopListHelper(requireContext());
+        countryCode = topListHelper.getCountryCode();
+        hidden = topListHelper.isHidden();
     }
 
     @Override
-    public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
-        // Inflate the layout for this fragment
-        View root = inflater.inflate(R.layout.fragment_online_search, container, false);
-        gridView = root.findViewById(R.id.gridView);
-        adapter = new OnlineSearchAdapter(getActivity(), new ArrayList<>());
-        gridView.setAdapter(adapter);
-
-        toolbar = root.findViewById(R.id.toolbar);
-        toolbar.setNavigationOnClickListener(v -> getParentFragmentManager().popBackStack());
+    protected void onSearchViewReady(View root) {
         toolbar.inflateMenu(R.menu.countries_menu);
         MenuItem discoverHideItem = toolbar.getMenu().findItem(R.id.discover_hide_item);
         discoverHideItem.setChecked(hidden);
         toolbar.setOnMenuItemClickListener(this);
 
-        //Show information about the podcast when the list item is clicked
-        gridView.setOnItemClickListener((parent, view1, position, id) -> {
-            PodcastSearchResult podcast = searchResults.get(position);
-            if (podcast.feedUrl == null) {
-                return;
-            }
-            startActivity(new OnlineFeedviewActivityStarter(getContext(), podcast.feedUrl).getIntent());
-        });
-
-        progressBar = root.findViewById(R.id.progressBar);
-        txtvError = root.findViewById(R.id.txtvError);
-        butRetry = root.findViewById(R.id.butRetry);
-        txtvEmpty = root.findViewById(android.R.id.empty);
-
         loadToplist(countryCode);
-        return root;
-    }
-
-    @Override
-    public void onDestroy() {
-        super.onDestroy();
-        if (disposable != null) {
-            disposable.dispose();
-        }
-        adapter = null;
     }
 
     private void loadToplist(String country) {
-        if (disposable != null) {
-            disposable.dispose();
-        }
-
-        gridView.setVisibility(View.GONE);
-        txtvError.setVisibility(View.GONE);
-        butRetry.setVisibility(View.GONE);
+        disposeLoader();
         butRetry.setText(R.string.retry_label);
-        txtvEmpty.setVisibility(View.GONE);
-        progressBar.setVisibility(View.VISIBLE);
+        showOnlyProgressBar();
 
         if (hidden) {
             gridView.setVisibility(View.GONE);
@@ -166,15 +67,13 @@ public class DiscoveryFragment extends Fragment implements Toolbar.OnMenuItemCli
             progressBar.setVisibility(View.GONE);
             return;
         }
-        //noinspection ConstantConditions
-        if (BuildConfig.FLAVOR.equals("free") && needsConfirm) {
+        if (topListHelper.needsConfirmation()) {
             txtvError.setVisibility(View.VISIBLE);
             txtvError.setText("");
             butRetry.setVisibility(View.VISIBLE);
             butRetry.setText(R.string.discover_confirm);
             butRetry.setOnClickListener(v -> {
-                prefs.edit().putBoolean(ItunesTopListLoader.PREF_KEY_NEEDS_CONFIRM, false).apply();
-                needsConfirm = false;
+                topListHelper.confirmDiscovery();
                 loadToplist(country);
             });
             txtvEmpty.setVisibility(View.GONE);
@@ -182,24 +81,13 @@ public class DiscoveryFragment extends Fragment implements Toolbar.OnMenuItemCli
             return;
         }
 
-        ItunesTopListLoader loader = new ItunesTopListLoader(getContext());
-        disposable = Observable.fromCallable(() ->
-                        loader.loadToplist(country, NUM_OF_TOP_PODCASTS, DBReader.getFeedList()))
-                .subscribeOn(Schedulers.io())
-                .observeOn(AndroidSchedulers.mainThread())
+        disposable = topListHelper.loadTopList(getContext(), country, NUM_OF_TOP_PODCASTS)
                 .subscribe(
-                    podcasts -> {
-                        progressBar.setVisibility(View.GONE);
-                        topList = podcasts;
-                        updateData(topList);
-                    }, error -> {
-                        Log.e(TAG, Log.getStackTraceString(error));
-                        progressBar.setVisibility(View.GONE);
-                        txtvError.setText(error.getMessage());
-                        txtvError.setVisibility(View.VISIBLE);
-                        butRetry.setOnClickListener(v -> loadToplist(country));
-                        butRetry.setVisibility(View.VISIBLE);
-                    });
+                        this::showSearchResults,
+                        error -> {
+                            Log.e(TAG, Log.getStackTraceString(error));
+                            showError(error.getMessage(), v -> loadToplist(country));
+                        });
     }
 
     @Override
@@ -208,7 +96,7 @@ public class DiscoveryFragment extends Fragment implements Toolbar.OnMenuItemCli
         if (itemId == R.id.discover_hide_item) {
             item.setChecked(!item.isChecked());
             hidden = item.isChecked();
-            prefs.edit().putBoolean(ItunesTopListLoader.PREF_KEY_HIDDEN_DISCOVERY_COUNTRY, hidden).apply();
+            topListHelper.setHidden(hidden);
 
             EventBus.getDefault().post(new DiscoveryDefaultUpdateEvent());
             loadToplist(countryCode);
@@ -261,8 +149,8 @@ public class DiscoveryFragment extends Fragment implements Toolbar.OnMenuItemCli
                     hidden = false;
                 }
 
-                prefs.edit().putBoolean(ItunesTopListLoader.PREF_KEY_HIDDEN_DISCOVERY_COUNTRY, hidden).apply();
-                prefs.edit().putString(ItunesTopListLoader.PREF_KEY_COUNTRY_CODE, countryCode).apply();
+                topListHelper.setHidden(hidden);
+                topListHelper.setCountryCode(countryCode);
 
                 EventBus.getDefault().post(new DiscoveryDefaultUpdateEvent());
                 loadToplist(countryCode);

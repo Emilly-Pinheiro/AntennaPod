@@ -68,8 +68,7 @@ public class NextcloudLoginFlow {
             return;
         }
         startDisposable = Observable.fromCallable(() -> {
-            URL url = new URI(hostname.scheme, null, hostname.host, hostname.port,
-                    hostname.subfolder + "/index.php/login/v2", null, null).toURL();
+            URL url = hostname.buildUrl("/index.php/login/v2");
             JSONObject result = doRequest(url, "");
             String loginUrl = result.getString("login");
             this.token = result.getJSONObject("poll").getString("token");

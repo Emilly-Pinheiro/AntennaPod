@@ -271,12 +271,8 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
             })
                     .subscribeOn(Schedulers.io())
                     .subscribe(media -> {
-                        long startPosition = SkipUtils.skipIntroIfNecessary(context, media);
-                        startPosition = RewindAfterPauseUtils.calculatePositionWithRewind(
-                                (int) startPosition, media.getLastPlayedTimeStatistics());
-                        future.set(new MediaSession.MediaItemsWithStartPosition(
-                                Collections.singletonList(MediaItemAdapter.fromPlayable(context, media, false)),
-                                0, startPosition));
+                        long startPosition = calculateStartPosition(media);
+                        future.set(createSingleItemResult(media, startPosition));
                     }, error -> {
                         Log.e(TAG, "Voice search failed", error);
                         future.set(new MediaSession.MediaItemsWithStartPosition(
@@ -296,9 +292,7 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
                 })
                 .subscribeOn(Schedulers.io())
                 .subscribe(result -> {
-                    long startPosition = SkipUtils.skipIntroIfNecessary(context, result.second);
-                    startPosition = RewindAfterPauseUtils.calculatePositionWithRewind(
-                            (int) startPosition, result.second.getLastPlayedTimeStatistics());
+                    long startPosition = calculateStartPosition(result.second);
                     future.set(new MediaSession.MediaItemsWithStartPosition(result.first, index, startPosition));
                 }, error -> {
                     Log.e(TAG, "Failed to load media", error);
@@ -364,18 +358,11 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
                 .subscribeOn(Schedulers.io())
                 .subscribe(
                         media -> {
-                            long startPosition = SkipUtils.skipIntroIfNecessary(context, media);
-                            startPosition = RewindAfterPauseUtils.calculatePositionWithRewind(
-                                    (int) startPosition, media.getLastPlayedTimeStatistics());
+                            long startPosition = calculateStartPosition(media);
                             Log.d(TAG, "onPlaybackResumption: resuming id=" + media.getId()
                                     + ", title=" + (media.getItem() != null ? media.getItem().getTitle() : "null")
                                     + ", startPosition=" + startPosition);
-                            MediaSession.MediaItemsWithStartPosition result =
-                                    new MediaSession.MediaItemsWithStartPosition(
-                                            Collections.singletonList(
-                                                    MediaItemAdapter.fromPlayable(context, media, false)),
-                                            0, startPosition);
-                            future.set(result);
+                            future.set(createSingleItemResult(media, startPosition));
                         },
                         future::setException,
                         () -> {
@@ -385,6 +372,19 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
                         }
                 );
         return future;
+    }
+
+    private long calculateStartPosition(FeedMedia media) {
+        long startPosition = SkipUtils.skipIntroIfNecessary(context, media);
+        return RewindAfterPauseUtils.calculatePositionWithRewind(
+                (int) startPosition, media.getLastPlayedTimeStatistics());
+    }
+
+    @UnstableApi
+    private MediaSession.MediaItemsWithStartPosition createSingleItemResult(FeedMedia media, long startPosition) {
+        return new MediaSession.MediaItemsWithStartPosition(
+                Collections.singletonList(MediaItemAdapter.fromPlayable(context, media, false)),
+                0, startPosition);
     }
 
     @Override
